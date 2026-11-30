@@ -5,16 +5,26 @@ import {
   Button,
   DateField,
   DateRangePicker,
+  Dropdown,
   EmptyState,
+  Label,
   ListBox,
   RangeCalendar,
   SearchField,
+  Separator,
   Spinner,
   Table,
 } from '@heroui/react';
 import type { RangeValue } from '@react-types/shared';
 import type { CalendarDate } from '@internationalized/date';
-import { ArrowRotateRight, ArrowUpRightFromSquare, Car, Clock, Eye } from '@gravity-ui/icons';
+import {
+  ArrowRotateRight,
+  ArrowUpRightFromSquare,
+  Car,
+  Clock,
+  Comment,
+  EllipsisVertical,
+} from '@gravity-ui/icons';
 import { resolveShipmentStatus, shipmentStatusCatalog } from '@sevale/shared';
 import { hasPermission } from '@sevale/permissions';
 import type { UpdateShipmentInput } from '@sevale/validation';
@@ -22,8 +32,8 @@ import { Chip } from '../components/Chip';
 import { getPaginationItems, Pagination } from '../components/Pagination';
 import { Select } from '../components/Select';
 import { ordersApi } from '../orders/api';
-import type { OrderSyncStatus } from '../orders/api';
 import { formattedDate, formattedMoneyWithCode, StoreChip } from '../orders/presentation';
+import { OrderCommentsModal } from '../orders/OrderCommentsModal';
 import { ShipmentModal } from '../orders/ShipmentModal';
 import { ShipmentViewModal } from '../orders/ShipmentViewModal';
 import { useCurrentUser } from '../users/useCurrentUser';
@@ -42,33 +52,13 @@ function messageFrom(error: unknown): string {
 }
 
 /**
- * Color del chip de sincronización por tienda. Solo `SYNCED` es verde: pintar en verde lo que
- * todavía está en cola daba por hecho un envío que la tienda aún no conoce.
- */
-function syncChipColor(status: OrderSyncStatus): 'success' | 'warning' | 'danger' {
-  if (status === 'SYNCED') return 'success';
-  if (status === 'ERROR') return 'danger';
-  return 'warning';
-}
-
-/** Qué está pasando con la sincronización de esa tienda, para el tooltip del chip. */
-function syncDescription(sync: {
-  syncStatus: OrderSyncStatus;
-  errorMessage: string | null;
-}): string {
-  if (sync.syncStatus === 'ERROR') return sync.errorMessage || 'La tienda rechazó la guía.';
-  if (sync.syncStatus === 'SYNCED') return 'Guía sincronizada con la tienda.';
-  if (sync.syncStatus === 'SYNCING') return 'Sincronizando con la tienda…';
-  return 'Pendiente de sincronizar.';
-}
-
-/**
- * Panel de Envíos: la cola de despacho. Cada fila es una **operación** completada y con cotización
- * creada en Siigo, no un pedido de tienda: la cotización y el envío son uno por operación, y una
- * operación con productos de las dos tiendas aparecería dos veces si se partiera del pedido.
+ * Panel de Envíos: la cola de despacho. Cada fila es una **operación** con cotización creada en
+ * Siigo, no un pedido de tienda: la cotización y el envío son uno por operación, y una operación con
+ * productos de las dos tiendas aparecería dos veces si se partiera del pedido.
  *
- * Aquí se asigna la guía y se lee la novedad más reciente. Escribir el envío sigue pasando por el
- * endpoint de Pedidos, que es donde vive la regla de qué operación puede llevarlo.
+ * Aquí se asigna la guía y se consultan sus novedades. Escribir el envío sigue pasando por el
+ * endpoint de Pedidos, que es donde vive la regla de qué operación puede llevarlo. Los comentarios
+ * son los mismos de la operación que se ven en Pedidos.
  */
 export function ShipmentsPage() {
   const queryClient = useQueryClient();
@@ -87,6 +77,11 @@ export function ShipmentsPage() {
     pageSize: 20,
   });
   const [target, setTarget] = useState<ActionTarget | null>(null);
+  // Los comentarios son los mismos de la operación que se abren desde Pedidos.
+  const [commentsTarget, setCommentsTarget] = useState<{
+    operationId: number;
+    operationCode: string;
+  } | null>(null);
 
   const shipmentsQuery = useQuery({
     queryKey: ['shipments', filters],
@@ -270,15 +265,12 @@ export function ShipmentsPage() {
           <Table.ScrollContainer>
             <Table.Content aria-label="Envíos por despachar">
               <Table.Header>
-                <Table.Column isRowHeader>Orden</Table.Column>
+                <Table.Column isRowHeader>Cotización</Table.Column>
                 <Table.Column>Cliente</Table.Column>
                 <Table.Column>Tienda</Table.Column>
-                <Table.Column>Cotización</Table.Column>
-                <Table.Column>Guía</Table.Column>
                 <Table.Column>Transportadora</Table.Column>
+                <Table.Column>Guía</Table.Column>
                 <Table.Column>Estado</Table.Column>
-                <Table.Column>Sincronización</Table.Column>
-                <Table.Column>Última novedad</Table.Column>
                 <Table.Column>Total</Table.Column>
                 <Table.Column>Fecha</Table.Column>
                 <Table.Column aria-label="Acciones">{''}</Table.Column>
@@ -295,7 +287,7 @@ export function ShipmentsPage() {
                       <Car width={28} height={28} />
                       <strong>No hay envíos por despachar</strong>
                       <span>
-                        Aparecen las operaciones completadas que ya tienen cotización en Siigo.
+                        Aparecen las operaciones que ya tienen cotización creada en Siigo.
                       </span>
                     </EmptyState>
                   )
@@ -308,22 +300,6 @@ export function ShipmentsPage() {
                   );
                   return (
                     <Table.Row key={row.operationId} id={row.operationId}>
-                      <Table.Cell>
-                        <strong className="order-code">{row.operationCode}</strong>
-                      </Table.Cell>
-                      <Table.Cell>
-                        <div className="order-customer-cell">
-                          <strong>{row.customer.displayName}</strong>
-                          <span>{row.customer.documentNumber || row.customer.email || '--'}</span>
-                        </div>
-                      </Table.Cell>
-                      <Table.Cell>
-                        <div className="shipment-stores-cell">
-                          {row.stores.map((store) => (
-                            <StoreChip key={store} store={store} />
-                          ))}
-                        </div>
-                      </Table.Cell>
                       <Table.Cell>
                         {row.quotation?.url ? (
                           <a
@@ -341,42 +317,29 @@ export function ShipmentsPage() {
                         )}
                       </Table.Cell>
                       <Table.Cell>
-                        {row.shipment?.trackingNumber ? (
-                          <strong className="order-code">{row.shipment.trackingNumber}</strong>
-                        ) : (
-                          <Chip color="warning">Sin guía</Chip>
-                        )}
+                        <div className="order-customer-cell">
+                          <strong>{row.customer.displayName}</strong>
+                          <span>{row.customer.documentNumber || row.customer.email || '--'}</span>
+                        </div>
+                      </Table.Cell>
+                      <Table.Cell>
+                        <div className="shipment-stores-cell">
+                          {row.stores.map((store) => (
+                            <StoreChip key={store} store={store} />
+                          ))}
+                        </div>
                       </Table.Cell>
                       <Table.Cell>{row.shipment?.carrier || '—'}</Table.Cell>
                       <Table.Cell>
+                        {row.shipment?.trackingNumber ? (
+                          <strong className="order-code">{row.shipment.trackingNumber}</strong>
+                        ) : (
+                          <span>—</span>
+                        )}
+                      </Table.Cell>
+                      <Table.Cell>
                         {row.shipment?.status ? (
                           <Chip color={status.color}>{status.label}</Chip>
-                        ) : (
-                          <span>—</span>
-                        )}
-                      </Table.Cell>
-                      <Table.Cell>
-                        {row.shipment ? (
-                          <div className="shipment-stores-cell">
-                            {row.shipment.syncs.map((sync) => (
-                              // El motivo del fallo ya viene en el listado: sin mostrarlo, reintentar
-                              // es a ciegas. Va en el `title` para no abrir la fila en alto.
-                              <span key={sync.store} title={syncDescription(sync)}>
-                                <Chip color={syncChipColor(sync.syncStatus)}>
-                                  {sync.store === 'SERATUS' ? 'Seratus' : 'Pali'}
-                                </Chip>
-                              </span>
-                            ))}
-                          </div>
-                        ) : (
-                          <span>—</span>
-                        )}
-                      </Table.Cell>
-                      <Table.Cell>
-                        {row.shipment?.lastEvent?.note ? (
-                          <span className="shipment-note" title={row.shipment.lastEvent.note}>
-                            {row.shipment.lastEvent.note}
-                          </span>
                         ) : (
                           <span>—</span>
                         )}
@@ -393,54 +356,79 @@ export function ShipmentsPage() {
                       </Table.Cell>
                       <Table.Cell>
                         <div className="orders-row-actions">
-                          <Button
-                            isIconOnly
-                            size="sm"
-                            variant="ghost"
-                            aria-label={
-                              canAssign
-                                ? `Asignar envío a ${row.operationCode}`
-                                : `Ver envío de ${row.operationCode}`
-                            }
-                            onPress={() =>
-                              setTarget({
-                                kind: canAssign ? 'edit' : 'view',
-                                operationId: row.operationId,
-                              })
-                            }
-                          >
-                            {canAssign ? (
-                              <Car width={17} height={17} />
-                            ) : (
-                              <Eye width={17} height={17} />
-                            )}
-                          </Button>
-                          {/* Solo tiene guía lo que ya se despachó: antes no hay bitácora que leer. */}
-                          {row.shipment && (
+                          <Dropdown>
                             <Button
+                              className="inventory-actions-trigger"
                               isIconOnly
                               size="sm"
                               variant="ghost"
-                              aria-label={`Novedades del envío de ${row.operationCode}`}
-                              onPress={() =>
-                                setTarget({ kind: 'history', operationId: row.operationId })
-                              }
+                              aria-label={`Acciones para ${row.operationCode}`}
                             >
-                              <Clock width={17} height={17} />
+                              <EllipsisVertical width={17} height={17} />
                             </Button>
-                          )}
-                          {/* Solo tiene sentido reintentar lo que la tienda rechazó. */}
-                          {failedSync && (
-                            <Button
-                              isIconOnly
-                              size="sm"
-                              variant="ghost"
-                              aria-label={`Reintentar sincronización de ${row.operationCode}`}
-                              onPress={() => retrySync.mutate(row)}
+                            <Dropdown.Popover
+                              className="inventory-actions-popover"
+                              placement="bottom end"
                             >
-                              <ArrowRotateRight width={17} height={17} />
-                            </Button>
-                          )}
+                              <Dropdown.Menu
+                                aria-label={`Acciones para ${row.operationCode}`}
+                                onAction={(key) => {
+                                  if (key === 'shipment')
+                                    setTarget({
+                                      kind: canAssign ? 'edit' : 'view',
+                                      operationId: row.operationId,
+                                    });
+                                  if (key === 'comments')
+                                    setCommentsTarget({
+                                      operationId: row.operationId,
+                                      operationCode: row.operationCode,
+                                    });
+                                  if (key === 'history')
+                                    setTarget({ kind: 'history', operationId: row.operationId });
+                                  if (key === 'retry') retrySync.mutate(row);
+                                }}
+                              >
+                                <Dropdown.Section>
+                                  <Dropdown.Item
+                                    id="shipment"
+                                    textValue={canAssign ? 'Asignar envío' : 'Ver envío'}
+                                  >
+                                    <Car className="size-4 shrink-0 text-muted" />
+                                    <Label>{canAssign ? 'Asignar envío' : 'Ver envío'}</Label>
+                                  </Dropdown.Item>
+                                  <Dropdown.Item id="comments" textValue="Comentarios">
+                                    <Comment className="size-4 shrink-0 text-muted" />
+                                    <Label>Comentarios</Label>
+                                  </Dropdown.Item>
+                                </Dropdown.Section>
+                                {row.shipment && (
+                                  <>
+                                    <Separator />
+                                    <Dropdown.Section>
+                                      <Dropdown.Item id="history" textValue="Novedades del envío">
+                                        <Clock className="size-4 shrink-0 text-muted" />
+                                        <Label>Novedades del envío</Label>
+                                      </Dropdown.Item>
+                                    </Dropdown.Section>
+                                  </>
+                                )}
+                                {failedSync && (
+                                  <>
+                                    <Separator />
+                                    <Dropdown.Section>
+                                      <Dropdown.Item
+                                        id="retry"
+                                        textValue="Reintentar sincronización"
+                                      >
+                                        <ArrowRotateRight className="size-4 shrink-0 text-warning" />
+                                        <Label>Reintentar sincronización</Label>
+                                      </Dropdown.Item>
+                                    </Dropdown.Section>
+                                  </>
+                                )}
+                              </Dropdown.Menu>
+                            </Dropdown.Popover>
+                          </Dropdown>
                         </div>
                       </Table.Cell>
                     </Table.Row>
@@ -550,6 +538,8 @@ export function ShipmentsPage() {
       {target?.kind === 'history' && (
         <ShipmentHistoryModal operationId={target.operationId} onClose={() => setTarget(null)} />
       )}
+
+      <OrderCommentsModal operation={commentsTarget} onClose={() => setCommentsTarget(null)} />
     </section>
   );
 }

@@ -5597,15 +5597,59 @@ select {
   display: contents;
 }
 
+/* Encabezado y pie con los mismos separadores y el subtítulo atenuado del modal de Comentarios:
+   cabecera, formulario y acciones se leen como tres zonas. */
 .shipment-modal .modal__header {
-  padding-bottom: 1rem;
+  padding-bottom: 0.9rem;
   border-bottom: 1px solid var(--separator);
 }
 
-.shipment-modal .modal__header p {
-  margin: 0.2rem 0 0;
+.shipment-modal .shipment-modal-subtitle {
+  margin: 0;
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: 0.78rem;
+}
+
+.shipment-modal .modal__body {
+  padding-block: 16px;
+}
+
+.shipment-modal .modal__footer {
+  width: 100%;
+  margin-top: 0;
+  padding-top: 0.9rem;
+  background: var(--surface);
+  border-top: 1px solid var(--separator);
+}
+
+.shipment-form {
+  display: grid;
+  gap: 1rem;
+}
+
+.shipment-modal-logo {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: 4rem;
+  margin: 0 auto;
+  object-fit: contain;
+}
+
+/* En bloque, no en línea: un `inline-flex` mete la altura del isotipo en la línea del texto y el
+   disparador del Select crecía 5px por la línea base. */
+.shipment-carrier-value {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.shipment-carrier-favicon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: 0.35rem;
 }
 
 .shipment-form-grid,
@@ -5616,8 +5660,9 @@ select {
   gap: 0.75rem;
 }
 
+/* Una fila por dato: el formulario es corto y de lectura vertical. */
 .shipment-form-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .shipment-detail dl {

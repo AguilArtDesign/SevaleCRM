@@ -5,7 +5,14 @@ import { isShipmentStatusCode, shipmentStatusCatalog } from '@sevale/shared';
 import type { UpdateShipmentInput } from '@sevale/validation';
 import { Input } from '../components/Input';
 import { Select } from '../components/Select';
+import { Textarea } from '../components/Textarea';
+import { useTheme } from '../theme/ThemeProvider';
 import type { OrderDetailRecord } from './api';
+import {
+  DEFAULT_SHIPMENT_CARRIER,
+  findShipmentCarrier,
+  shipmentCarrierCatalog,
+} from './shipmentCarriers';
 
 /**
  * Asignación del envío. Lo usan el panel de Pedidos y el de Envíos, así que espera el detalle ya
@@ -26,23 +33,36 @@ export function ShipmentModal({
   onClose: () => void;
   onSubmit: (input: UpdateShipmentInput) => Promise<void>;
 }) {
+  const { theme } = useTheme();
   const [carrier, setCarrier] = useState('');
   const [trackingNumber, setTrackingNumber] = useState('');
   const [status, setStatus] = useState('');
   const [note, setNote] = useState('');
 
   useEffect(() => {
-    setCarrier(order?.shipment?.carrier ?? '');
+    const savedCarrier = order?.shipment?.carrier ?? '';
+    setCarrier(
+      // Un envío nuevo arranca en Coordinadora; el existente conserva su transportadora, reconocida
+      // con o sin tildes para que el desplegable la muestre seleccionada.
+      order?.shipment
+        ? (findShipmentCarrier(savedCarrier)?.id ?? savedCarrier)
+        : DEFAULT_SHIPMENT_CARRIER,
+    );
     setTrackingNumber(order?.shipment?.trackingNumber ?? '');
     setStatus(order?.shipment?.status ?? '');
     setNote('');
   }, [order]);
 
+  const activeCarrier = findShipmentCarrier(carrier);
+  // Cada transportadora trae su logotipo con el texto en blanco para el tema oscuro.
+  const carrierLogo = theme === 'dark' ? activeCarrier?.logoDark : activeCarrier?.logo;
   /**
    * El estado era texto libre, así que en la base puede haber valores que no son del catálogo
-   * («En camino»). Se ofrecen como opción extra para no borrar lo que escribió logística.
+   * («En camino»). Se ofrecen como opción extra para no borrar lo que escribió logística. Lo mismo
+   * vale para la transportadora: un valor antiguo fuera del catálogo se conserva.
    */
   const legacyStatus = status && !isShipmentStatusCode(status) ? status : null;
+  const legacyCarrier = carrier && !activeCarrier ? carrier : null;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -52,7 +72,7 @@ export function ShipmentModal({
   return (
     <Modal isOpen={isOpen} onOpenChange={(open) => !open && onClose()}>
       <Modal.Backdrop>
-        <Modal.Container size="md" placement="center" scroll="inside">
+        <Modal.Container size="sm" placement="center" scroll="inside">
           <Modal.Dialog className="shipment-modal">
             <Modal.CloseTrigger aria-label="Cerrar envío" />
             <form onSubmit={submit}>
@@ -61,7 +81,9 @@ export function ShipmentModal({
                   <Modal.Heading>
                     {order?.shipment ? 'Actualizar envío' : 'Asignar envío'}
                   </Modal.Heading>
-                  <p>{order?.operationCode ?? 'Cargando pedido…'}</p>
+                  <p className="shipment-modal-subtitle">
+                    {order?.operationCode ?? 'Cargando pedido…'}
+                  </p>
                 </div>
               </Modal.Header>
               <Modal.Body>
@@ -78,63 +100,117 @@ export function ShipmentModal({
                     <span>Cargando envío…</span>
                   </div>
                 ) : (
-                  <div className="shipment-form-grid">
-                    <TextField isRequired name="carrier">
-                      <Label>Transportadora</Label>
-                      <Input
-                        variant="secondary"
-                        value={carrier}
-                        onChange={(event) => setCarrier(event.target.value)}
-                        maxLength={191}
+                  <div className="shipment-form">
+                    {activeCarrier && carrierLogo && (
+                      <img
+                        className="shipment-modal-logo"
+                        src={carrierLogo}
+                        alt={activeCarrier.label}
                       />
-                    </TextField>
-                    <TextField isRequired name="trackingNumber">
-                      <Label>Número de guía</Label>
-                      <Input
-                        variant="secondary"
-                        value={trackingNumber}
-                        onChange={(event) => setTrackingNumber(event.target.value)}
-                        maxLength={191}
-                      />
-                    </TextField>
-                    <div className="customer-field">
-                      <Label>Estado</Label>
-                      <Select
-                        aria-label="Estado del envío"
-                        value={status || null}
-                        placeholder="Seleccionar estado"
-                        variant="secondary"
-                        onChange={(value) => setStatus(value === null ? '' : String(value))}
-                      >
-                        <Select.Trigger>
-                          <Select.Value />
-                          <Select.Indicator />
-                        </Select.Trigger>
-                        <Select.Popover>
-                          <ListBox>
-                            {legacyStatus && (
-                              <ListBox.Item key={legacyStatus} id={legacyStatus}>
-                                {legacyStatus}
-                              </ListBox.Item>
-                            )}
-                            {shipmentStatusCatalog.map((entry) => (
-                              <ListBox.Item key={entry.code} id={entry.code}>
-                                {entry.label}
-                              </ListBox.Item>
-                            ))}
-                          </ListBox>
-                        </Select.Popover>
-                      </Select>
+                    )}
+                    <div className="shipment-form-grid">
+                      <div className="customer-field">
+                        <Label isRequired>Transportadora</Label>
+                        <Select
+                          aria-label="Transportadora"
+                          isRequired
+                          value={carrier || null}
+                          placeholder="Seleccionar transportadora"
+                          variant="secondary"
+                          onChange={(value) => setCarrier(value === null ? '' : String(value))}
+                        >
+                          <Select.Trigger>
+                            <Select.Value>
+                              {({ isPlaceholder }) =>
+                                isPlaceholder ? (
+                                  'Seleccionar transportadora'
+                                ) : (
+                                  <span className="shipment-carrier-value">
+                                    {activeCarrier && (
+                                      <img
+                                        className="shipment-carrier-favicon"
+                                        src={activeCarrier.favicon}
+                                        alt=""
+                                        aria-hidden="true"
+                                      />
+                                    )}
+                                    {activeCarrier?.label ?? carrier}
+                                  </span>
+                                )
+                              }
+                            </Select.Value>
+                            <Select.Indicator />
+                          </Select.Trigger>
+                          <Select.Popover>
+                            <ListBox>
+                              {legacyCarrier && (
+                                <ListBox.Item key={legacyCarrier} id={legacyCarrier}>
+                                  {legacyCarrier}
+                                </ListBox.Item>
+                              )}
+                              {shipmentCarrierCatalog.map((entry) => (
+                                <ListBox.Item key={entry.id} id={entry.id} textValue={entry.label}>
+                                  <img
+                                    className="shipment-carrier-favicon"
+                                    src={entry.favicon}
+                                    alt=""
+                                    aria-hidden="true"
+                                  />
+                                  {entry.label}
+                                </ListBox.Item>
+                              ))}
+                            </ListBox>
+                          </Select.Popover>
+                        </Select>
+                      </div>
+                      <TextField isRequired name="trackingNumber">
+                        <Label>Número de guía</Label>
+                        <Input
+                          variant="secondary"
+                          value={trackingNumber}
+                          onChange={(event) => setTrackingNumber(event.target.value)}
+                          maxLength={191}
+                        />
+                      </TextField>
+                      <div className="customer-field">
+                        <Label>Estado</Label>
+                        <Select
+                          aria-label="Estado del envío"
+                          value={status || null}
+                          placeholder="Seleccionar estado"
+                          variant="secondary"
+                          onChange={(value) => setStatus(value === null ? '' : String(value))}
+                        >
+                          <Select.Trigger>
+                            <Select.Value />
+                            <Select.Indicator />
+                          </Select.Trigger>
+                          <Select.Popover>
+                            <ListBox>
+                              {legacyStatus && (
+                                <ListBox.Item key={legacyStatus} id={legacyStatus}>
+                                  {legacyStatus}
+                                </ListBox.Item>
+                              )}
+                              {shipmentStatusCatalog.map((entry) => (
+                                <ListBox.Item key={entry.code} id={entry.code}>
+                                  {entry.label}
+                                </ListBox.Item>
+                              ))}
+                            </ListBox>
+                          </Select.Popover>
+                        </Select>
+                      </div>
+                      <TextField name="note">
+                        <Label>Nota</Label>
+                        <Textarea
+                          variant="secondary"
+                          value={note}
+                          onChange={(event) => setNote(event.target.value)}
+                          maxLength={2_000}
+                        />
+                      </TextField>
                     </div>
-                    <TextField name="note">
-                      <Label>Nota</Label>
-                      <Input
-                        variant="secondary"
-                        value={note}
-                        onChange={(event) => setNote(event.target.value)}
-                        maxLength={2_000}
-                      />
-                    </TextField>
                   </div>
                 )}
               </Modal.Body>

@@ -499,6 +499,8 @@ son `GET` y `POST /api/orders/:operationId/comments`, y `DELETE` sobre la colecc
 
 El panel de Envíos es la cola de despacho: muestra las operaciones que ya tienen cotización en Siigo, que son las que logística puede separar y despachar, y permite asignarles transportadora, número de guía y estado, y dejar una nota con la novedad del envío.
 
+**Transportadoras.** El formulario ofrece un catálogo de tres —Coordinadora, FedEx e Interrapidísimo— con el logotipo de la elegida sobre el formulario —en su variante de texto claro u oscuro según el tema— y su isotipo en el desplegable. El nombre sigue guardándose como texto libre, así que un envío anterior con otra transportadora conserva su valor como opción heredada.
+
 **Qué entra al listado.** La fila es la **operación**, no el pedido de tienda. Una operación partida en Seratus y Pali tiene dos pedidos de tienda, pero es una sola fila y un solo envío. El filtro base es tener cotización creada en Siigo (`externalId`): es la única condición. El estado de los pedidos en WooCommerce —pendiente, procesando, completado, fallido— no filtra el panel; si el pedido todavía no existe en la tienda, la guía queda con error de sincronización hasta que se cree y se reintente. `Shipment.operationId` es `@unique`, así que una operación tiene como máximo un envío.
 
 **Estados.** `shipmentStatuses` en `@sevale/shared` define el catálogo —preparando, despachado, en tránsito, entregado, novedad, devuelto— y lo consumen el panel y el modal. El campo era texto libre, así que en la base puede haber valores fuera del catálogo: `resolveShipmentStatus` devuelve la etiqueta cuando coincide y el valor crudo cuando no, y el modal ofrece ese valor heredado como opción extra para no borrar lo que escribió logística. El catálogo no migra datos.
@@ -509,11 +511,13 @@ El panel de Envíos es la cola de despacho: muestra las operaciones que ya tiene
 
 **Novedades.** El envío tiene una bitácora propia: `ShipmentEvent` guarda el estado que tenía el envío al escribir y el texto de la novedad, con autor y fecha. Se escribe con `POST /api/shipments/:operationId/events` y pide `shipments.read` más `orders.shipping.update`, porque es una escritura sobre el envío. El envío no admite una novedad antes de tener guía —el comentario cuelga del `Shipment`, no de la operación— y en ese caso el endpoint responde 404 con el motivo. Cambiar el estado sigue siendo cosa de asignar el envío: ese cambio dispara la sincronización con la tienda y abrir una segunda puerta dejaría la guía sin sincronizar.
 
-**Filtros.** Solo tres, los que logística usa de verdad: estado del catálogo, rango de fechas de creación y el buscador —orden, cliente, documento, guía, transportadora y cotización—. Las guías no tienen filtro propio: el contador «N sin guía» del encabezado es el atajo a esa cola y, al pulsarlo, se convierte en «Ver todos» para salir. Se descartaron los filtros por tienda y por transportadora: la fila es la operación, así que la tienda no es una dimensión de esta pantalla, y Sevale despacha con dos transportadoras, no con un catálogo que justifique un desplegable.
+**Filtros.** Solo tres, los que logística usa de verdad: estado del catálogo, rango de fechas de creación y el buscador —orden, cliente, documento, guía, transportadora y cotización—. Las guías no tienen filtro propio: el contador «N sin guía» del encabezado es el atajo a esa cola y, al pulsarlo, se convierte en «Ver todos» para salir. Se descartaron los filtros por tienda y por transportadora: la fila es la operación, así que la tienda no es una dimensión de esta pantalla, y la transportadora se elige al asignar el envío, no al consultar la cola.
 
 **Layout.** El panel reserva el alto disponible (`calc(100vh - 6rem)`) y la tabla cede lo que sobra, como Prospectos: sin eso la paginación quedaba fuera de la pantalla en ventanas estrechas.
 
-**Alcance actual.** Listado, asignación de guía, bitácora de novedades y reintento de sincronización.
+**Comentarios.** El menú de acciones de la fila abre los comentarios de la operación, el mismo hilo que se ve en Pedidos; no hay una conversación separada para Envíos. Se leen con `orders.read` y se escriben con `orders.comments.create`.
+
+**Alcance actual.** Listado, asignación de guía, bitácora de novedades, comentarios de la operación y reintento de sincronización.
 
 ## Puntos Colombia
 
