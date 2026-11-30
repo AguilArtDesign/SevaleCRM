@@ -360,6 +360,21 @@ try {
     throw new Error('El retry no recuperó de forma idempotente el pedido creado en Pali.');
   }
 
+  // Despachar exige que la operación tenga cotización creada en Siigo. El estado del pedido en la
+  // tienda no importa, pero sin cotización la API rechaza la asignación.
+  await prisma.siigoQuotation.create({
+    data: {
+      operationId: local.id,
+      externalId: randomUUID(),
+      number: '999',
+      name: 'C-1-999',
+      url: 'https://publicview.siigo.com/document?data=smoke',
+      sellerId: '629',
+      status: 'SYNCED',
+      syncedAt: new Date(),
+    },
+  });
+
   const shipmentResponse = await api(`/api/orders/${local.id}/shipment`, commercialCookie, {
     method: 'PUT',
     body: JSON.stringify({
