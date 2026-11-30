@@ -145,54 +145,54 @@ enum CouponSyncStatus {
 }
 
 model User {
-  id                          String              @id @default(uuid()) @db.VarChar(36)
-  name                        String              @db.VarChar(191)
-  email                       String              @unique @db.VarChar(191)
+  id                          String                  @id @default(uuid()) @db.VarChar(36)
+  name                        String                  @db.VarChar(191)
+  email                       String                  @unique @db.VarChar(191)
   /// Vendedor de Siigo. **No es único**: el negocio cerró cuentas de Siigo que no se usaban y ahora
   /// dos o tres comerciales comparten una, así que el mismo seller llega para varios usuarios. La
   /// identidad dentro del CRM la da el correo, que sí es único; la propiedad de una operación se
   /// resuelve por el usuario que la registró, nunca por el seller.
-  sellerId                    Int?                @map("seller_id")
+  sellerId                    Int?                    @map("seller_id")
   /// Prefijo con el que se arma el nombre de la factura que se busca en Siigo (`FV-2-`). No es
   /// único: en oficina varios comerciales comparten prefijo y se distinguen por el seller.
-  siigoInvoicePrefix          String?             @map("siigo_invoice_prefix") @db.VarChar(20)
+  siigoInvoicePrefix          String?                 @map("siigo_invoice_prefix") @db.VarChar(20)
   /// Punto de venta del usuario en Puntos Colombia. No es fijo ni único: cada usuario de la
   /// empresa tiene el suyo y algunos lo comparten. Sin él, el usuario no puede operar el panel:
   /// el proveedor rechazaría la petición con `POS_LOCATION_NOT_OF_PARTNER`.
-  pcoLocationCode             String?             @map("pco_location_code") @db.VarChar(32)
-  emailVerified               Boolean             @default(false) @map("email_verified")
-  image                       String?             @db.Text
-  role                        Role                @default(COMMERCIAL)
-  active                      Boolean             @default(true)
-  lastLoginAt                 DateTime?           @map("last_login_at")
-  createdAt                   DateTime            @default(now()) @map("created_at")
-  updatedAt                   DateTime            @updatedAt @map("updated_at")
+  pcoLocationCode             String?                 @map("pco_location_code") @db.VarChar(32)
+  emailVerified               Boolean                 @default(false) @map("email_verified")
+  image                       String?                 @db.Text
+  role                        Role                    @default(COMMERCIAL)
+  active                      Boolean                 @default(true)
+  lastLoginAt                 DateTime?               @map("last_login_at")
+  createdAt                   DateTime                @default(now()) @map("created_at")
+  updatedAt                   DateTime                @updatedAt @map("updated_at")
   sessions                    Session[]
   accounts                    Account[]
   notificationReads           NotificationRead[]
   productSyncJobs             ProductSyncJob[]
   productRefreshJobs          ProductRefreshJob[]
-  orderOperations             OrderOperation[]    @relation("OrderOperationCreatedBy")
-  orderOperationsUpdated      OrderOperation[]    @relation("OrderOperationUpdatedBy")
-  orderOperationsReopened     OrderOperation[]    @relation("OrderOperationReopenedBy")
-  customersCreated            Customer[]          @relation("CustomerCreatedBy")
-  customerEvents              CustomerEvent[]     @relation("CustomerEventActor")
-  orderEvents                 OrderEvent[]        @relation("OrderEventActor")
-  orderComments               OrderComment[]      @relation("OrderCommentAuthor")
-  shipmentEvents              ShipmentEvent[]     @relation("ShipmentEventCreatedBy")
-  agreementsCreated           Agreement[]         @relation("AgreementCreatedBy")
-  agreementComments           AgreementComment[]  @relation("AgreementCommentAuthor")
-  agreementTasksCreated       AgreementTask[]     @relation("AgreementTaskCreatedBy")
-  agreementTasksAssigned      AgreementTask[]     @relation("AgreementTaskAssignee")
-  prospectsAssigned           Prospect[]          @relation("ProspectAssignee")
-  prospectsCreated            Prospect[]          @relation("ProspectCreator")
+  orderOperations             OrderOperation[]        @relation("OrderOperationCreatedBy")
+  orderOperationsUpdated      OrderOperation[]        @relation("OrderOperationUpdatedBy")
+  orderOperationsReopened     OrderOperation[]        @relation("OrderOperationReopenedBy")
+  customersCreated            Customer[]              @relation("CustomerCreatedBy")
+  customerEvents              CustomerEvent[]         @relation("CustomerEventActor")
+  orderEvents                 OrderEvent[]            @relation("OrderEventActor")
+  orderOperationComments      OrderOperationComment[] @relation("OrderOperationCommentAuthor")
+  shipmentEvents              ShipmentEvent[]         @relation("ShipmentEventCreatedBy")
+  agreementsCreated           Agreement[]             @relation("AgreementCreatedBy")
+  agreementComments           AgreementComment[]      @relation("AgreementCommentAuthor")
+  agreementTasksCreated       AgreementTask[]         @relation("AgreementTaskCreatedBy")
+  agreementTasksAssigned      AgreementTask[]         @relation("AgreementTaskAssignee")
+  prospectsAssigned           Prospect[]              @relation("ProspectAssignee")
+  prospectsCreated            Prospect[]              @relation("ProspectCreator")
   integrationLogs             IntegrationLog[]
-  pointsInvoicesCreated       PointsInvoice[]     @relation("PointsInvoiceCreatedBy")
-  pointsRedemptions           PointsRedemption[]  @relation("PointsRedemptionCreatedBy")
-  pointsRedemptionsRevoked    PointsRedemption[]  @relation("PointsRedemptionRevokedBy")
-  pointsRedemptionsReconciled PointsRedemption[]  @relation("PointsRedemptionReconciledBy")
-  pointsAccruals              PointsAccrual[]     @relation("PointsAccrualActor")
-  pointsAccrualsRevoked       PointsAccrual[]     @relation("PointsAccrualRevokedBy")
+  pointsInvoicesCreated       PointsInvoice[]         @relation("PointsInvoiceCreatedBy")
+  pointsRedemptions           PointsRedemption[]      @relation("PointsRedemptionCreatedBy")
+  pointsRedemptionsRevoked    PointsRedemption[]      @relation("PointsRedemptionRevokedBy")
+  pointsRedemptionsReconciled PointsRedemption[]      @relation("PointsRedemptionReconciledBy")
+  pointsAccruals              PointsAccrual[]         @relation("PointsAccrualActor")
+  pointsAccrualsRevoked       PointsAccrual[]         @relation("PointsAccrualRevokedBy")
 
   // El seller se comparte entre varios usuarios, así que las consultas lo buscan por lista y necesita
   // índice propio; ya no lo aporta una restricción de unicidad.
@@ -581,72 +581,73 @@ model IntegrationLog {
 }
 
 model OrderOperation {
-  id                  Int             @id @default(autoincrement())
-  operationCode       String          @unique @map("operation_code") @db.VarChar(32)
+  id                  Int                     @id @default(autoincrement())
+  operationCode       String                  @unique @map("operation_code") @db.VarChar(32)
   source              OrderSource
-  status              OperationStatus @default(PENDING)
-  customerId          Int             @map("customer_id")
-  createdByUserId     String?         @map("created_by_user_id") @db.VarChar(36)
+  status              OperationStatus         @default(PENDING)
+  customerId          Int                     @map("customer_id")
+  createdByUserId     String?                 @map("created_by_user_id") @db.VarChar(36)
   /// Quién modificó la operación por última vez y cuándo. Se guarda junto al usuario porque
   /// `updated_at` cambia con cualquier escritura —también las del sistema— y mostraría una fecha
   /// que no corresponde a esa persona. Ambos quedan nulos mientras nadie la modifique.
-  updatedByUserId     String?         @map("updated_by_user_id") @db.VarChar(36)
-  updatedByAt         DateTime?       @map("updated_by_at")
+  updatedByUserId     String?                 @map("updated_by_user_id") @db.VarChar(36)
+  updatedByAt         DateTime?               @map("updated_by_at")
   /// Reapertura de un pedido de la tienda que llegó cancelado, fallido o reembolsado. El comercial
   /// lo retoma cuando el cliente decide continuar: la operación vuelve a pendiente y, mientras la
   /// tienda siga en ese mismo estado, sus webhooks no la vuelven a cancelar. Ambos quedan nulos
   /// hasta que alguien reabre, y se limpian cuando la tienda deja de estar cancelada.
-  reopenedAt          DateTime?       @map("reopened_at")
-  reopenedByUserId    String?         @map("reopened_by_user_id") @db.VarChar(36)
-  currency            String          @db.Char(3)
-  paymentMethod       String?         @map("payment_method") @db.VarChar(191)
-  paymentMethodTitle  String?         @map("payment_method_title") @db.VarChar(191)
-  shippingMethod      String?         @map("shipping_method") @db.VarChar(191)
-  shippingMethodTitle String?         @map("shipping_method_title") @db.VarChar(191)
+  reopenedAt          DateTime?               @map("reopened_at")
+  reopenedByUserId    String?                 @map("reopened_by_user_id") @db.VarChar(36)
+  currency            String                  @db.Char(3)
+  paymentMethod       String?                 @map("payment_method") @db.VarChar(191)
+  paymentMethodTitle  String?                 @map("payment_method_title") @db.VarChar(191)
+  shippingMethod      String?                 @map("shipping_method") @db.VarChar(191)
+  shippingMethodTitle String?                 @map("shipping_method_title") @db.VarChar(191)
   /// Nota que el cliente escribe al hacer el pedido en la tienda, o que el comercial deja en el CRM.
   /// Viaja a WooCommerce como `customer_note`, que es el campo donde la tienda la muestra.
-  customerNote        String?         @map("customer_note") @db.Text
-  couponId            Int?            @map("coupon_id")
-  couponCode          String?         @map("coupon_code") @db.VarChar(64)
-  couponType          String?         @map("coupon_type") @db.VarChar(32)
-  couponAmount        Decimal?        @map("coupon_amount") @db.Decimal(7, 2)
-  subtotal            Decimal         @default(0) @db.Decimal(14, 2)
-  discountTotal       Decimal         @default(0) @map("discount_total") @db.Decimal(14, 2)
-  shippingTotal       Decimal         @default(0) @map("shipping_total") @db.Decimal(14, 2)
-  total               Decimal         @default(0) @db.Decimal(14, 2)
-  billingFirstName    String?         @map("billing_first_name") @db.VarChar(191)
-  billingLastName     String?         @map("billing_last_name") @db.VarChar(191)
-  billingCompany      String?         @map("billing_company") @db.VarChar(255)
-  billingAddress1     String?         @map("billing_address_1") @db.VarChar(255)
-  billingAddress2     String?         @map("billing_address_2") @db.VarChar(255)
-  billingCity         String?         @map("billing_city") @db.VarChar(191)
-  billingState        String?         @map("billing_state") @db.VarChar(32)
-  billingPostcode     String?         @map("billing_postcode") @db.VarChar(32)
-  billingCountry      String?         @map("billing_country") @db.VarChar(2)
-  billingEmail        String?         @map("billing_email") @db.VarChar(191)
-  billingPhone        String?         @map("billing_phone") @db.VarChar(32)
-  shippingFirstName   String?         @map("shipping_first_name") @db.VarChar(191)
-  shippingLastName    String?         @map("shipping_last_name") @db.VarChar(191)
-  shippingCompany     String?         @map("shipping_company") @db.VarChar(255)
-  shippingAddress1    String?         @map("shipping_address_1") @db.VarChar(255)
-  shippingAddress2    String?         @map("shipping_address_2") @db.VarChar(255)
-  shippingCity        String?         @map("shipping_city") @db.VarChar(191)
-  shippingState       String?         @map("shipping_state") @db.VarChar(32)
-  shippingPostcode    String?         @map("shipping_postcode") @db.VarChar(32)
-  shippingCountry     String?         @map("shipping_country") @db.VarChar(2)
-  shippingPhone       String?         @map("shipping_phone") @db.VarChar(32)
-  createdAt           DateTime        @default(now()) @map("created_at")
-  updatedAt           DateTime        @updatedAt @map("updated_at")
-  deletedAt           DateTime?       @map("deleted_at")
-  customer            Customer        @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  coupon              Coupon?         @relation(fields: [couponId], references: [id], onDelete: SetNull)
-  createdBy           User?           @relation("OrderOperationCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
-  updatedBy           User?           @relation("OrderOperationUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: SetNull)
-  reopenedBy          User?           @relation("OrderOperationReopenedBy", fields: [reopenedByUserId], references: [id], onDelete: SetNull)
+  customerNote        String?                 @map("customer_note") @db.Text
+  couponId            Int?                    @map("coupon_id")
+  couponCode          String?                 @map("coupon_code") @db.VarChar(64)
+  couponType          String?                 @map("coupon_type") @db.VarChar(32)
+  couponAmount        Decimal?                @map("coupon_amount") @db.Decimal(7, 2)
+  subtotal            Decimal                 @default(0) @db.Decimal(14, 2)
+  discountTotal       Decimal                 @default(0) @map("discount_total") @db.Decimal(14, 2)
+  shippingTotal       Decimal                 @default(0) @map("shipping_total") @db.Decimal(14, 2)
+  total               Decimal                 @default(0) @db.Decimal(14, 2)
+  billingFirstName    String?                 @map("billing_first_name") @db.VarChar(191)
+  billingLastName     String?                 @map("billing_last_name") @db.VarChar(191)
+  billingCompany      String?                 @map("billing_company") @db.VarChar(255)
+  billingAddress1     String?                 @map("billing_address_1") @db.VarChar(255)
+  billingAddress2     String?                 @map("billing_address_2") @db.VarChar(255)
+  billingCity         String?                 @map("billing_city") @db.VarChar(191)
+  billingState        String?                 @map("billing_state") @db.VarChar(32)
+  billingPostcode     String?                 @map("billing_postcode") @db.VarChar(32)
+  billingCountry      String?                 @map("billing_country") @db.VarChar(2)
+  billingEmail        String?                 @map("billing_email") @db.VarChar(191)
+  billingPhone        String?                 @map("billing_phone") @db.VarChar(32)
+  shippingFirstName   String?                 @map("shipping_first_name") @db.VarChar(191)
+  shippingLastName    String?                 @map("shipping_last_name") @db.VarChar(191)
+  shippingCompany     String?                 @map("shipping_company") @db.VarChar(255)
+  shippingAddress1    String?                 @map("shipping_address_1") @db.VarChar(255)
+  shippingAddress2    String?                 @map("shipping_address_2") @db.VarChar(255)
+  shippingCity        String?                 @map("shipping_city") @db.VarChar(191)
+  shippingState       String?                 @map("shipping_state") @db.VarChar(32)
+  shippingPostcode    String?                 @map("shipping_postcode") @db.VarChar(32)
+  shippingCountry     String?                 @map("shipping_country") @db.VarChar(2)
+  shippingPhone       String?                 @map("shipping_phone") @db.VarChar(32)
+  createdAt           DateTime                @default(now()) @map("created_at")
+  updatedAt           DateTime                @updatedAt @map("updated_at")
+  deletedAt           DateTime?               @map("deleted_at")
+  customer            Customer                @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  coupon              Coupon?                 @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  createdBy           User?                   @relation("OrderOperationCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  updatedBy           User?                   @relation("OrderOperationUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  reopenedBy          User?                   @relation("OrderOperationReopenedBy", fields: [reopenedByUserId], references: [id], onDelete: SetNull)
   orders              Order[]
   shipment            Shipment?
   siigoQuotation      SiigoQuotation?
   events              OrderEvent[]
+  comments            OrderOperationComment[]
   notifications       Notification[]
 
   @@index([customerId])
@@ -680,7 +681,6 @@ model Order {
   operation            OrderOperation     @relation(fields: [operationId], references: [id], onDelete: Cascade)
   items                OrderItem[]
   coupons              OrderCoupon[]
-  comments             OrderComment[]
   webhookDeliveries    WooOrderDelivery[]
 
   @@unique([operationId, store])
@@ -838,23 +838,24 @@ model OrderEvent {
   @@map("order_events")
 }
 
-/// Novedades que el equipo escribe sobre un pedido concreto (una fila de tienda). Es historial de
-/// conversación: se agrega y se lee. Borrar existe solo para que la administración limpie contenido
-/// de prueba, igual que el seguimiento de Convenios; no hay edición.
-model OrderComment {
-  id        Int      @id @default(autoincrement())
-  orderId   Int      @map("order_id")
-  userId    String?  @map("user_id") @db.VarChar(36)
-  comment   String   @db.Text
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+/// Novedades que el equipo escribe sobre una operación. La conversación es de la venta, no de cada
+/// pedido de tienda: una operación partida en Seratus y Pali comparte el mismo historial desde las
+/// dos filas. Es historial de conversación: se agrega y se lee. Borrar existe solo para que la
+/// administración limpie contenido de prueba, igual que el seguimiento de Convenios; no hay edición.
+model OrderOperationComment {
+  id          Int      @id @default(autoincrement())
+  operationId Int      @map("operation_id")
+  userId      String?  @map("user_id") @db.VarChar(36)
+  comment     String   @db.Text
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
 
-  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  user  User? @relation("OrderCommentAuthor", fields: [userId], references: [id], onDelete: SetNull)
+  operation OrderOperation @relation(fields: [operationId], references: [id], onDelete: Cascade)
+  user      User?          @relation("OrderOperationCommentAuthor", fields: [userId], references: [id], onDelete: SetNull)
 
-  @@index([orderId, createdAt])
+  @@index([operationId, createdAt])
   @@index([userId])
-  @@map("order_comments")
+  @@map("order_operation_comments")
 }
 
 model WooOrderDelivery {

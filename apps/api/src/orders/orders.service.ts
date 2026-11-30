@@ -172,12 +172,12 @@ function serializeDetail(operation: OrderOperationDetail) {
   };
 }
 
-type OrderCommentRow = Awaited<ReturnType<OrdersRepository['createComment']>>;
+type OrderOperationCommentRow = Awaited<ReturnType<OrdersRepository['createComment']>>;
 
-function serializeOrderComment(comment: OrderCommentRow) {
+function serializeOrderOperationComment(comment: OrderOperationCommentRow) {
   return {
     id: comment.id,
-    orderId: comment.orderId,
+    operationId: comment.operationId,
     comment: comment.comment,
     author: comment.user,
     createdAt: comment.createdAt,
@@ -308,15 +308,15 @@ export class OrdersService {
   }
 
   /**
-   * Novedades del pedido, en orden cronológico. La fila es el pedido de tienda, no la operación:
-   * una operación partida en Seratus y Pali tiene un número distinto en cada tienda y cada uno lleva
-   * su propia conversación.
+   * Novedades de la operación, en orden cronológico. La conversación es de la venta, no de cada
+   * pedido de tienda: una operación partida en Seratus y Pali comparte el mismo historial desde las
+   * dos filas.
    */
-  async comments(orderId: number, query: OrderCommentsQuery) {
-    await this.ensureOrder(orderId);
-    const [rows, total] = await this.orders.comments(orderId, query.page, query.pageSize);
+  async comments(operationId: number, query: OrderCommentsQuery) {
+    await this.ensureOperation(operationId);
+    const [rows, total] = await this.orders.comments(operationId, query.page, query.pageSize);
     return {
-      data: rows.map(serializeOrderComment),
+      data: rows.map(serializeOrderOperationComment),
       pagination: {
         page: query.page,
         pageSize: query.pageSize,
@@ -326,16 +326,16 @@ export class OrdersService {
     };
   }
 
-  async addComment(orderId: number, input: CreateOrderCommentInput, userId: string) {
-    await this.ensureOrder(orderId);
-    const comment = await this.orders.createComment(orderId, userId, input);
-    return serializeOrderComment(comment);
+  async addComment(operationId: number, input: CreateOrderCommentInput, userId: string) {
+    await this.ensureOperation(operationId);
+    const comment = await this.orders.createComment(operationId, userId, input);
+    return serializeOrderOperationComment(comment);
   }
 
   /** Borrado reservado al administrador para limpiar contenido de prueba, como en Convenios. */
-  async removeComment(orderId: number, commentId: number) {
-    await this.ensureOrder(orderId);
-    const comment = await this.orders.findComment(orderId, commentId);
+  async removeComment(operationId: number, commentId: number) {
+    await this.ensureOperation(operationId);
+    const comment = await this.orders.findComment(operationId, commentId);
     if (!comment) {
       throw businessError(NotFoundException, 'ORDER_COMMENT_NOT_FOUND', 'El comentario no existe.');
     }
@@ -343,19 +343,19 @@ export class OrdersService {
     return { success: true as const, id: commentId };
   }
 
-  /** Vacía la conversación completa de un pedido. Devuelve cuántos comentarios se borraron. */
-  async clearComments(orderId: number) {
-    await this.ensureOrder(orderId);
-    const { count } = await this.orders.clearComments(orderId);
+  /** Vacía la conversación completa de una operación. Devuelve cuántos comentarios se borraron. */
+  async clearComments(operationId: number) {
+    await this.ensureOperation(operationId);
+    const { count } = await this.orders.clearComments(operationId);
     return { success: true as const, removed: count };
   }
 
-  private async ensureOrder(id: number) {
-    const order = await this.orders.findOrder(id);
-    if (!order) {
-      throw businessError(NotFoundException, 'ORDER_NOT_FOUND', 'El pedido no existe.');
+  private async ensureOperation(id: number) {
+    const operation = await this.orders.findOperation(id);
+    if (!operation) {
+      throw businessError(NotFoundException, 'ORDER_NOT_FOUND', 'La operación no existe.');
     }
-    return order;
+    return operation;
   }
 
   /**

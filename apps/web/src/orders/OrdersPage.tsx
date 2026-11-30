@@ -336,8 +336,11 @@ export function OrdersPage() {
     id: number;
     operationCode: string;
   } | null>(null);
-  // Los comentarios se abren sobre el pedido de la fila: el número que se ve en la tabla.
-  const [commentTarget, setCommentTarget] = useState<{ id: number; number: string } | null>(null);
+  // Los comentarios son de la operación: una venta partida en dos tiendas comparte la conversación.
+  const [commentTarget, setCommentTarget] = useState<{
+    operationId: number;
+    operationCode: string;
+  } | null>(null);
   const [actionTarget, setActionTarget] = useState<OrderActionTarget | null>(null);
   const actionOperationId = actionTarget?.operationId ?? null;
 
@@ -804,8 +807,8 @@ export function OrdersPage() {
                                   });
                                 if (key === 'comments')
                                   setCommentTarget({
-                                    id: order.id,
-                                    number: String(order.wooOrderId ?? order.id),
+                                    operationId: order.operationId,
+                                    operationCode: order.operationCode,
                                   });
                                 if (key === 'siigo-quotation') {
                                   quotation.reset();
@@ -1110,7 +1113,7 @@ export function OrdersPage() {
 
       <OrderActivityModal order={activityTarget} onClose={() => setActivityTarget(null)} />
 
-      <OrderCommentsModal order={commentTarget} onClose={() => setCommentTarget(null)} />
+      <OrderCommentsModal operation={commentTarget} onClose={() => setCommentTarget(null)} />
 
       {/*
         Se abre con el objetivo en la mano y se desmonta al cerrar. Con la variante que mantiene el

@@ -13,7 +13,7 @@ import {
   createOrderCommentSchema,
   orderCommentIdSchema,
   orderCommentsQuerySchema,
-  orderIdSchema,
+  orderOperationIdSchema,
 } from '@sevale/validation';
 import type { ZodType } from 'zod';
 import type { AuthenticatedRequest } from '../auth/auth.guard.js';
@@ -23,28 +23,30 @@ import { OrdersService } from './orders.service.js';
 
 function parseInput<T>(schema: ZodType<T>, input: unknown): T {
   const result = schema.safeParse(input);
-  if (result.success) return result.data;
-  throw new BadRequestException({
-    success: false,
-    error: {
-      code: 'VALIDATION_ERROR',
-      message: result.error.issues[0]?.message || 'Los datos enviados no son válidos.',
-    },
-  });
+  if (!result.success) {
+    throw new BadRequestException({
+      success: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: result.error.issues[0]?.message || 'Los datos enviados no son válidos.',
+      },
+    });
+  }
+  return result.data;
 }
 
-// Novedades de un pedido de tienda. La ruta cuelga de `rows/:orderId` porque el `:id` de Pedidos
-// identifica la operación; `wooOrderId` no sirve como clave porque los pedidos creados en el CRM
-// todavía no lo tienen. El borrado existe solo para que el administrador limpie contenido de prueba.
-@Controller('orders/rows/:orderId/comments')
+// Novedades de una operación. La conversación es de la venta, no de cada pedido de tienda: una
+// operación partida en Seratus y Pali comparte el mismo historial desde las dos filas. El borrado
+// existe solo para que el administrador limpie contenido de prueba.
+@Controller('orders/:operationId/comments')
 @RequirePermissions('orders.read')
 export class OrderCommentsController {
   constructor(private readonly orders: OrdersService) {}
 
   @Get()
-  list(@Param('orderId') orderId: string, @Query() query: unknown) {
+  list(@Param('operationId') operationId: string, @Query() query: unknown) {
     return this.orders.comments(
-      parseInput(orderIdSchema, orderId),
+      parseInput(orderOperationIdSchema, operationId),
       parseInput(orderCommentsQuerySchema, query),
     );
   }
@@ -52,12 +54,12 @@ export class OrderCommentsController {
   @Post()
   @RequirePermissions('orders.comments.create')
   create(
-    @Param('orderId') orderId: string,
+    @Param('operationId') operationId: string,
     @Body() body: unknown,
     @Req() request: AuthenticatedRequest,
   ) {
     return this.orders.addComment(
-      parseInput(orderIdSchema, orderId),
+      parseInput(orderOperationIdSchema, operationId),
       parseInput(createOrderCommentSchema, body),
       request.auth.user.id,
     );
@@ -65,10 +67,10 @@ export class OrderCommentsController {
 
   @Delete(':commentId')
   @RequirePermissions('orders.comments.delete')
-  remove(@Param('orderId') orderId: string, @Param('commentId') commentId: string) {
+  remove(@Param('operationId') operationId: string, @Param('commentId') commentId: string) {
     requireCommentsDeletionEnabled();
     return this.orders.removeComment(
-      parseInput(orderIdSchema, orderId),
+      parseInput(orderOperationIdSchema, operationId),
       parseInput(orderCommentIdSchema, commentId),
     );
   }
@@ -76,8 +78,8 @@ export class OrderCommentsController {
   // Vaciar la conversación entera. Sin `:commentId` para no chocar con el borrado individual.
   @Delete()
   @RequirePermissions('orders.comments.delete')
-  clear(@Param('orderId') orderId: string) {
+  clear(@Param('operationId') operationId: string) {
     requireCommentsDeletionEnabled();
-    return this.orders.clearComments(parseInput(orderIdSchema, orderId));
+    return this.orders.clearComments(parseInput(orderOperationIdSchema, operationId));
   }
 }

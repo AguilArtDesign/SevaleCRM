@@ -14,17 +14,17 @@ function messageFrom(error: unknown): string {
 }
 
 /**
- * Novedades sobre un pedido de tienda. La conversación ocupa el cuerpo del modal —el mismo chat del
+ * Novedades sobre una operación. La conversación ocupa el cuerpo del modal —el mismo chat del
  * seguimiento de Convenios— y el compositor vive en el pie, siempre a la vista.
  *
- * Los comentarios cuelgan del pedido de la fila, no de la operación: una operación partida en
- * Seratus y Pali tiene un número distinto en cada tienda y cada uno lleva su propia conversación.
+ * Los comentarios cuelgan de la operación, no del pedido de tienda: una operación partida en Seratus
+ * y Pali comparte el mismo historial desde las dos filas.
  */
 export function OrderCommentsModal({
-  order,
+  operation,
   onClose,
 }: {
-  order: { id: number; number: string } | null;
+  operation: { operationId: number; operationCode: string } | null;
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
@@ -44,16 +44,16 @@ export function OrderCommentsModal({
   const [clearOpen, setClearOpen] = useState(false);
   const [isClearing, setIsClearing] = useState(false);
 
-  const orderId = order?.id ?? null;
+  const operationId = operation?.operationId ?? null;
   const commentsQuery = useQuery({
-    queryKey: ['orders', 'comments', orderId],
-    queryFn: () => ordersApi.comments(orderId as number),
-    enabled: orderId !== null,
+    queryKey: ['orders', 'comments', operationId],
+    queryFn: () => ordersApi.comments(operationId as number),
+    enabled: operationId !== null,
   });
   const comments = commentsQuery.data?.data ?? [];
 
   const refresh = () =>
-    queryClient.invalidateQueries({ queryKey: ['orders', 'comments', orderId] });
+    queryClient.invalidateQueries({ queryKey: ['orders', 'comments', operationId] });
 
   const close = () => {
     setDraft('');
@@ -64,10 +64,10 @@ export function OrderCommentsModal({
 
   const submit = async () => {
     const comment = draft.trim();
-    if (!comment || isSubmitting || orderId === null) return;
+    if (!comment || isSubmitting || operationId === null) return;
     setIsSubmitting(true);
     try {
-      await ordersApi.addComment(orderId, { comment });
+      await ordersApi.addComment(operationId, { comment });
       setDraft('');
       await refresh();
     } catch (submitError) {
@@ -80,10 +80,10 @@ export function OrderCommentsModal({
   };
 
   const confirmDelete = async () => {
-    if (!deleteTarget || isDeleting || orderId === null) return;
+    if (!deleteTarget || isDeleting || operationId === null) return;
     setIsDeleting(true);
     try {
-      await ordersApi.deleteComment(orderId, deleteTarget.id);
+      await ordersApi.deleteComment(operationId, deleteTarget.id);
       setDeleteTarget(null);
       await refresh();
       toast.success('Comentario eliminado.');
@@ -97,15 +97,15 @@ export function OrderCommentsModal({
   };
 
   const confirmClear = async () => {
-    if (isClearing || orderId === null) return;
+    if (isClearing || operationId === null) return;
     setIsClearing(true);
     try {
-      const { removed } = await ordersApi.clearComments(orderId);
+      const { removed } = await ordersApi.clearComments(operationId);
       setClearOpen(false);
       await refresh();
       toast.success(
         removed === 0
-          ? 'El pedido ya estaba sin comentarios.'
+          ? 'La operación ya estaba sin comentarios.'
           : `Se borraron ${removed} comentarios.`,
       );
     } catch (clearError) {
@@ -120,7 +120,7 @@ export function OrderCommentsModal({
   return (
     <>
       <Modal.Backdrop
-        isOpen={order !== null}
+        isOpen={operation !== null}
         onOpenChange={(open) => {
           if (!open) close();
         }}
@@ -132,7 +132,7 @@ export function OrderCommentsModal({
               <div>
                 <Modal.Heading>Comentario</Modal.Heading>
                 <p className="order-comments-subtitle">
-                  Novedades sobre el pedido #{order?.number}
+                  Novedades sobre la operación {operation?.operationCode}
                 </p>
               </div>
             </Modal.Header>
@@ -154,7 +154,7 @@ export function OrderCommentsModal({
                   currentUserId={user?.id ?? null}
                   canDelete={canDelete}
                   isDeleting={isDeleting || isClearing}
-                  emptyText="Todavía no hay comentarios en este pedido."
+                  emptyText="Todavía no hay comentarios en esta operación."
                   onDelete={setDeleteTarget}
                 />
               </div>
@@ -166,7 +166,7 @@ export function OrderCommentsModal({
                     <Textarea
                       aria-label="Nuevo comentario"
                       variant="secondary"
-                      placeholder="Escribe una novedad sobre el pedido…"
+                      placeholder="Escribe una novedad sobre la operación…"
                       value={draft}
                       onChange={(event) => setDraft(event.target.value)}
                       onKeyDown={(event) => {

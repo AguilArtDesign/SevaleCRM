@@ -4281,6 +4281,9 @@ select {
 
 .order-comments-modal .modal__body {
   min-height: 15rem;
+  /* Aire arriba y abajo del chat: separa la primera intervención del encabezado y la última del
+     compositor. */
+  padding-block: 16px;
   overflow-x: hidden;
   overscroll-behavior: contain;
 }

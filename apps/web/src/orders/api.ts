@@ -343,10 +343,10 @@ export type OrderActivityResponse = {
   pagination: { page: number; pageSize: number; total: number; totalPages: number };
 };
 
-/** Una novedad escrita sobre un pedido de tienda. */
+/** Una novedad escrita sobre una operación; se comparte entre sus pedidos de tienda. */
 export type OrderCommentRecord = {
   id: number;
-  orderId: number;
+  operationId: number;
   comment: string;
   /** null cuando el autor fue eliminado; el historial se conserva. */
   author: { id: string; name: string; email: string } | null;
@@ -403,24 +403,24 @@ export const ordersApi = {
         pageSize: String(pageSize),
       })}`,
     ),
-  comments: (orderId: number, page = 1, pageSize = 50) =>
+  comments: (operationId: number, page = 1, pageSize = 50) =>
     request<OrderCommentsResponse>(
-      `/api/orders/rows/${orderId}/comments?${new URLSearchParams({
+      `/api/orders/${operationId}/comments?${new URLSearchParams({
         page: String(page),
         pageSize: String(pageSize),
       })}`,
     ),
-  addComment: (orderId: number, input: CreateOrderCommentInput) =>
-    request<OrderCommentRecord>(`/api/orders/rows/${orderId}/comments`, {
+  addComment: (operationId: number, input: CreateOrderCommentInput) =>
+    request<OrderCommentRecord>(`/api/orders/${operationId}/comments`, {
       method: 'POST',
       body: JSON.stringify(input),
     }),
-  deleteComment: (orderId: number, commentId: number) =>
-    request<{ success: true; id: number }>(`/api/orders/rows/${orderId}/comments/${commentId}`, {
+  deleteComment: (operationId: number, commentId: number) =>
+    request<{ success: true; id: number }>(`/api/orders/${operationId}/comments/${commentId}`, {
       method: 'DELETE',
     }),
-  clearComments: (orderId: number) =>
-    request<{ success: true; removed: number }>(`/api/orders/rows/${orderId}/comments`, {
+  clearComments: (operationId: number) =>
+    request<{ success: true; removed: number }>(`/api/orders/${operationId}/comments`, {
       method: 'DELETE',
     }),
   create: (input: CreateOrderOperationInput) =>

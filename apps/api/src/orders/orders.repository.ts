@@ -50,7 +50,7 @@ export type OrderOperationDetail = Prisma.OrderOperationGetPayload<{
   include: typeof orderDetailInclude;
 }>;
 
-const orderCommentInclude = {
+const orderOperationCommentInclude = {
   user: { select: { id: true, name: true, email: true } },
 } as const;
 
@@ -970,51 +970,51 @@ export class OrdersRepository {
 
   // --- Comentarios -------------------------------------------------------------------------
 
-  findOrder(id: number) {
-    return this.prisma.order.findFirst({
-      where: { id, operation: { is: { deletedAt: null } } },
-      select: { id: true, wooOrderId: true, operationId: true },
+  findOperation(id: number) {
+    return this.prisma.orderOperation.findFirst({
+      where: { id, deletedAt: null },
+      select: { id: true, operationCode: true },
     });
   }
 
-  comments(orderId: number, page: number, pageSize: number) {
-    const where: Prisma.OrderCommentWhereInput = { orderId };
+  comments(operationId: number, page: number, pageSize: number) {
+    const where: Prisma.OrderOperationCommentWhereInput = { operationId };
     return this.prisma.$transaction([
-      this.prisma.orderComment.findMany({
+      this.prisma.orderOperationComment.findMany({
         where,
         // Cronológico, como el seguimiento de Convenios: arriba lo primero que se habló.
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         skip: (page - 1) * pageSize,
         take: pageSize,
-        include: orderCommentInclude,
+        include: orderOperationCommentInclude,
       }),
-      this.prisma.orderComment.count({ where }),
+      this.prisma.orderOperationComment.count({ where }),
     ]);
   }
 
-  createComment(orderId: number, userId: string, data: CreateOrderCommentInput) {
-    return this.prisma.orderComment.create({
-      data: { orderId, userId, comment: data.comment },
-      include: orderCommentInclude,
+  createComment(operationId: number, userId: string, data: CreateOrderCommentInput) {
+    return this.prisma.orderOperationComment.create({
+      data: { operationId, userId, comment: data.comment },
+      include: orderOperationCommentInclude,
     });
   }
 
-  findComment(orderId: number, commentId: number) {
-    return this.prisma.orderComment.findFirst({
-      where: { id: commentId, orderId },
-      include: orderCommentInclude,
+  findComment(operationId: number, commentId: number) {
+    return this.prisma.orderOperationComment.findFirst({
+      where: { id: commentId, operationId },
+      include: orderOperationCommentInclude,
     });
   }
 
   deleteComment(commentId: number) {
-    return this.prisma.orderComment.delete({
+    return this.prisma.orderOperationComment.delete({
       where: { id: commentId },
-      include: orderCommentInclude,
+      include: orderOperationCommentInclude,
     });
   }
 
-  clearComments(orderId: number) {
-    return this.prisma.orderComment.deleteMany({ where: { orderId } });
+  clearComments(operationId: number) {
+    return this.prisma.orderOperationComment.deleteMany({ where: { operationId } });
   }
 
   async delete(id: number): Promise<DeleteResult> {
