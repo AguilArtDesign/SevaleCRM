@@ -9,9 +9,10 @@ import type { Prisma } from '../generated/prisma/client.js';
  * productos de Seratus y Pali daría dos filas si se partiera del pedido, con la misma cotización
  * repetida; desde la operación aparece una sola vez.
  *
- * Entran las completadas y con cotización creada en Siigo: es «listo para despachar». Una operación
- * con cotización pero todavía pendiente no tiene pedido en la tienda, así que la guía no tendría
- * dónde sincronizarse.
+ * Entran las operaciones con cotización creada en Siigo (`externalId`): es la única condición. El
+ * estado de sus pedidos en WooCommerce —pendiente, procesando, completado, fallido…— no filtra el
+ * panel. Si el pedido todavía no existe en la tienda, la sincronización de la guía queda con error
+ * hasta que se cree y se reintente.
  */
 @Injectable()
 export class ShipmentsRepository {
@@ -157,9 +158,8 @@ export class ShipmentsRepository {
     const filters: Prisma.OrderOperationWhereInput[] = [
       {
         deletedAt: null,
-        status: 'COMPLETED',
         // `externalId` es la cotización que ya vive en Siigo: sin ella la operación todavía no está
-        // lista para despachar.
+        // lista para despachar. El estado de los pedidos en la tienda no importa.
         siigoQuotation: { is: { externalId: { not: null } } },
       },
     ];

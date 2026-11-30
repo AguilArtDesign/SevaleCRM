@@ -689,7 +689,7 @@ export class OrdersService {
       throw businessError(
         ConflictException,
         'SHIPMENT_NOT_ALLOWED',
-        'La operación debe estar completada para asignar información de envío.',
+        'La operación debe tener una cotización creada en Siigo para asignar información de envío.',
       );
     }
     const shipmentId = result.operation.shipment?.id;

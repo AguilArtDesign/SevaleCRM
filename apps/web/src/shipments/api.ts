@@ -2,7 +2,7 @@ import type { ProductStore } from '../inventory/api';
 import type { OrderCustomerRecord, OrderSyncStatus } from '../orders/api';
 import { apiUrl } from '../config/api-url';
 
-/** Fila del panel de Envíos: una operación completada y con cotización creada en Siigo. */
+/** Fila del panel de Envíos: una operación con cotización creada en Siigo. */
 export type ShipmentBoardRow = {
   operationId: number;
   operationCode: string;
@@ -46,7 +46,7 @@ export type ShipmentBoardFilters = {
 
 export type ShipmentsResponse = {
   data: ShipmentBoardRow[];
-  /** Operaciones listas para despachar que todavía no tienen guía. */
+  /** Operaciones con cotización creada que todavía no tienen guía. */
   pending: number;
   pagination: { page: number; pageSize: number; total: number; totalPages: number };
 };

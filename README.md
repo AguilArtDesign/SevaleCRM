@@ -418,14 +418,14 @@ elige la fuente es `EXCHANGE_RATE_API_URL`; la anterior `TRM_API_URL` quedó sin
 
 ### Regla del envío
 
-La logística solo puede asignar datos de envío cuando la operación está completada. El menú de acciones oculta la opción **Envío** para cualquier otro estado, y la API rechaza la asignación con `409` y el código `SHIPMENT_NOT_ALLOWED`:
+La logística solo puede asignar datos de envío cuando la operación tiene cotización creada en Siigo. El estado del pedido en WooCommerce es indiferente. La API rechaza la asignación de una operación sin cotización con `409` y el código `SHIPMENT_NOT_ALLOWED`:
 
 ```json
 {
   "success": false,
   "error": {
     "code": "SHIPMENT_NOT_ALLOWED",
-    "message": "La operación debe estar completada para asignar información de envío."
+    "message": "La operación debe tener una cotización creada en Siigo para asignar información de envío."
   }
 }
 ```
@@ -499,7 +499,7 @@ son `GET` y `POST /api/orders/:operationId/comments`, y `DELETE` sobre la colecc
 
 El panel de Envíos es la cola de despacho: muestra las operaciones que ya tienen cotización en Siigo, que son las que logística puede separar y despachar, y permite asignarles transportadora, número de guía y estado, y dejar una nota con la novedad del envío.
 
-**Qué entra al listado.** La fila es la **operación**, no el pedido de tienda. Un pedido partido en Seratus y Pali son dos operaciones y son dos despachos, así que listar pedidos las mezclaría. El filtro base es estar `COMPLETED` y tener cotización con `externalId`: una operación completada sin cotización no llegó a Siigo y nadie la va a despachar. `Shipment.operationId` es `@unique`, así que una operación tiene como máximo un envío.
+**Qué entra al listado.** La fila es la **operación**, no el pedido de tienda. Una operación partida en Seratus y Pali tiene dos pedidos de tienda, pero es una sola fila y un solo envío. El filtro base es tener cotización creada en Siigo (`externalId`): es la única condición. El estado de los pedidos en WooCommerce —pendiente, procesando, completado, fallido— no filtra el panel; si el pedido todavía no existe en la tienda, la guía queda con error de sincronización hasta que se cree y se reintente. `Shipment.operationId` es `@unique`, así que una operación tiene como máximo un envío.
 
 **Estados.** `shipmentStatuses` en `@sevale/shared` define el catálogo —preparando, despachado, en tránsito, entregado, novedad, devuelto— y lo consumen el panel y el modal. El campo era texto libre, así que en la base puede haber valores fuera del catálogo: `resolveShipmentStatus` devuelve la etiqueta cuando coincide y el valor crudo cuando no, y el modal ofrece ese valor heredado como opción extra para no borrar lo que escribió logística. El catálogo no migra datos.
 

@@ -617,12 +617,15 @@ export class OrdersRepository {
       const operation = await transaction.orderOperation.findFirst({
         where: { id: operationId, deletedAt: null },
         select: {
-          status: true,
           orders: { select: { store: true, wooOrderId: true } },
+          // La única condición para despachar es tener la cotización creada en Siigo. El estado de
+          // los pedidos en WooCommerce no importa: si todavía no existen, la sincronización queda
+          // marcada y se reintenta cuando se creen.
+          siigoQuotation: { select: { externalId: true } },
         },
       });
       if (!operation) return { outcome: 'NOT_FOUND' };
-      if (operation.status !== 'COMPLETED') return { outcome: 'NOT_ALLOWED' };
+      if (!operation.siigoQuotation?.externalId) return { outcome: 'NOT_ALLOWED' };
 
       const shipment = await transaction.shipment.upsert({
         where: { operationId },
