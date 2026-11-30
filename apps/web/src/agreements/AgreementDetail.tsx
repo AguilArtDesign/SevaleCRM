@@ -241,7 +241,7 @@ export function AgreementDetail({
             </Tabs.Panel>
 
             <Tabs.Panel className="agreement-tab-panel" id="comments">
-              <Card className="agreement-chat-card">
+              <Card className="comment-chat-card">
                 <AgreementComments
                   agreementId={agreement.id}
                   comments={comments.data ?? []}

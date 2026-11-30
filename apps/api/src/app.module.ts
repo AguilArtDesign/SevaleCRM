@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { HealthController } from './health.controller.js';
 import { HealthService } from './health.service.js';
+import { ConfigController } from './config/config.controller.js';
 import { DatabaseModule } from './database/database.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { UsersModule } from './users/users.module.js';
@@ -35,7 +36,7 @@ import { LoyaltyModule } from './loyalty/loyalty.module.js';
     LogsModule,
     LoyaltyModule,
   ],
-  controllers: [HealthController],
+  controllers: [HealthController, ConfigController],
   providers: [HealthService],
 })
 export class AppModule {}

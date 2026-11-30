@@ -1,4 +1,5 @@
 import type {
+  CreateOrderCommentInput,
   CreateOrderOperationInput,
   UpdateOrderOperationInput,
   UpdateShipmentInput,
@@ -342,6 +343,22 @@ export type OrderActivityResponse = {
   pagination: { page: number; pageSize: number; total: number; totalPages: number };
 };
 
+/** Una novedad escrita sobre un pedido de tienda. */
+export type OrderCommentRecord = {
+  id: number;
+  orderId: number;
+  comment: string;
+  /** null cuando el autor fue eliminado; el historial se conserva. */
+  author: { id: string; name: string; email: string } | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type OrderCommentsResponse = {
+  data: OrderCommentRecord[];
+  pagination: { page: number; pageSize: number; total: number; totalPages: number };
+};
+
 type ApiErrorBody = { message?: string; error?: { message?: string } };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -386,6 +403,26 @@ export const ordersApi = {
         pageSize: String(pageSize),
       })}`,
     ),
+  comments: (orderId: number, page = 1, pageSize = 50) =>
+    request<OrderCommentsResponse>(
+      `/api/orders/rows/${orderId}/comments?${new URLSearchParams({
+        page: String(page),
+        pageSize: String(pageSize),
+      })}`,
+    ),
+  addComment: (orderId: number, input: CreateOrderCommentInput) =>
+    request<OrderCommentRecord>(`/api/orders/rows/${orderId}/comments`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+  deleteComment: (orderId: number, commentId: number) =>
+    request<{ success: true; id: number }>(`/api/orders/rows/${orderId}/comments/${commentId}`, {
+      method: 'DELETE',
+    }),
+  clearComments: (orderId: number) =>
+    request<{ success: true; removed: number }>(`/api/orders/rows/${orderId}/comments`, {
+      method: 'DELETE',
+    }),
   create: (input: CreateOrderOperationInput) =>
     request<OrderDetailRecord>('/api/orders', { method: 'POST', body: JSON.stringify(input) }),
   update: (id: number, input: UpdateOrderOperationInput) =>

@@ -4257,6 +4257,34 @@ select {
   overscroll-behavior: contain;
 }
 
+/* Comentarios del pedido: mismo encabezado y pie que el modal de Cotización —separadores y subtítulo
+   atenuado— para que cabecera, conversación y compositor se lean como tres zonas. El alto mínimo
+   evita que el modal se encoja cuando la conversación está vacía. */
+.order-comments-modal .modal__header {
+  padding-bottom: 0.9rem;
+  border-bottom: 1px solid var(--separator);
+}
+
+.order-comments-modal .order-comments-subtitle {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.order-comments-modal .modal__footer {
+  width: 100%;
+  margin-top: 0;
+  padding-top: 0.9rem;
+  background: var(--surface);
+  border-top: 1px solid var(--separator);
+}
+
+.order-comments-modal .modal__body {
+  min-height: 15rem;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+
 .order-detail-siblings {
   display: grid;
   gap: 0.5rem;
@@ -6627,20 +6655,30 @@ select {
   text-align: center;
 }
 
-.agreement-comment-form {
+/* Mismo trato que el estado vacío de Convenios; el componente de conversación lo comparten ambos. */
+.comment-empty {
+  margin: 0;
+  padding: 2rem 1rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  text-align: center;
+}
+
+.comment-compose {
   display: flex;
   align-items: flex-end;
   gap: 0.5rem;
+  width: 100%;
 }
 
-.agreement-comment-field {
+.comment-compose-field {
   flex: 1;
   min-width: 0;
 }
 
 /* El alto y el desbordamiento los decide el componente según el contenido; aquí solo se impide el
    arrastre manual y se fija la altura de línea con la que se mide. */
-.agreement-comment-field textarea {
+.comment-compose-field textarea {
   resize: none;
   line-height: 1.45;
 }
@@ -6875,11 +6913,11 @@ select {
 }
 
 /* El seguimiento es una conversación: la card le da un límite propio que la tabla no necesita. */
-.agreement-chat-card {
+.comment-chat-card {
   min-width: 0;
 }
 
-.agreement-chat {
+.comment-chat {
   display: grid;
   gap: 0.9rem;
   min-width: 0;
@@ -6887,32 +6925,32 @@ select {
 
 /* Limpiar el seguimiento es una tarea de mantenimiento: se aparta a la derecha y no compite con la
    conversación. */
-.agreement-chat-toolbar {
+.comment-chat-toolbar {
   display: flex;
   justify-content: flex-end;
 }
 
 /* El borrado vive fuera de la burbuja y se atenúa: es una acción de limpieza, no contenido. */
-.agreement-chat-delete {
+.comment-chat-delete {
   flex: 0 0 auto;
   opacity: 0.45;
   transition: opacity 120ms ease;
 }
 
-.agreement-chat-item:hover .agreement-chat-delete,
-.agreement-chat-item:focus-within .agreement-chat-delete {
+.comment-chat-item:hover .comment-chat-delete,
+.comment-chat-item:focus-within .comment-chat-delete {
   opacity: 1;
 }
 
 /* Con muchas intervenciones la ficha no debe crecer sin fin: el historial scrollea y la caja de
    escritura queda siempre a la vista. */
-.agreement-chat-scroll {
+.comment-chat-scroll {
   max-height: 26rem;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
-.agreement-chat-list {
+.comment-chat-list {
   display: grid;
   gap: 0.6rem;
   margin: 0;
@@ -6920,25 +6958,25 @@ select {
   list-style: none;
 }
 
-.agreement-chat-item {
+.comment-chat-item {
   display: flex;
   align-items: flex-end;
   gap: 0.5rem;
 }
 
 /* Los mensajes propios se reflejan: avatar a la derecha y burbuja pegada a ese lado. */
-.agreement-chat-item--own {
+.comment-chat-item--own {
   flex-direction: row-reverse;
 }
 
-.agreement-chat-avatar {
+.comment-chat-avatar {
   flex: 0 0 auto;
   margin-bottom: 0.15rem;
 }
 
 /* Burbuja de conversación: el ancho se ajusta al texto y solo se limita para que una línea muy
    larga no cruce toda la columna. */
-.agreement-chat-bubble {
+.comment-chat-bubble {
   display: grid;
   gap: 0.15rem;
   min-width: 0;
@@ -6949,23 +6987,23 @@ select {
 }
 
 /* La burbuja propia se tiñe con el acento y redondea la esquina contraria, como en WhatsApp. */
-.agreement-chat-item--own .agreement-chat-bubble {
+.comment-chat-item--own .comment-chat-bubble {
   background: var(--accent-soft, var(--default));
   border-radius: 0.9rem 0.9rem 0.25rem 0.9rem;
 }
 
-.agreement-chat-item--own .agreement-chat-time {
+.comment-chat-item--own .comment-chat-time {
   color: var(--accent-soft-foreground, var(--muted));
   opacity: 0.75;
 }
 
-.agreement-chat-author {
+.comment-chat-author {
   color: var(--accent, var(--foreground));
   font-size: 0.75rem;
   font-weight: 600;
 }
 
-.agreement-chat-bubble p {
+.comment-chat-bubble p {
   margin: 0;
   color: var(--foreground);
   font-size: 0.8125rem;
@@ -6975,7 +7013,7 @@ select {
 }
 
 /* La hora va dentro de la burbuja, alineada a la derecha, como en un chat. */
-.agreement-chat-time {
+.comment-chat-time {
   justify-self: end;
   color: var(--muted);
   font-size: 0.68rem;
@@ -7089,7 +7127,7 @@ select {
 }
 
 @media (max-width: 640px) {
-  .agreement-comment-form {
+  .comment-compose {
     align-items: stretch;
     flex-direction: column;
   }

@@ -6,6 +6,7 @@ import {
   createAgreementCommentSchema,
 } from '@sevale/validation';
 import type { AuthenticatedRequest } from '../auth/auth.guard.js';
+import { requireCommentsDeletionEnabled } from '../common/comments-deletion.js';
 import { RequirePermissions } from '../permissions/require-permissions.decorator.js';
 import { AgreementsService } from './agreements.service.js';
 import { parseInput } from './parse-input.js';
@@ -42,6 +43,7 @@ export class AgreementCommentsController {
   @Delete(':commentId')
   @RequirePermissions('agreements.comments.delete')
   remove(@Param('agreementId') agreementId: string, @Param('commentId') commentId: string) {
+    requireCommentsDeletionEnabled();
     return this.agreements.removeComment(
       parseInput(agreementIdSchema, agreementId),
       parseInput(agreementCommentIdSchema, commentId),
@@ -52,6 +54,7 @@ export class AgreementCommentsController {
   @Delete()
   @RequirePermissions('agreements.comments.delete')
   clear(@Param('agreementId') agreementId: string) {
+    requireCommentsDeletionEnabled();
     return this.agreements.clearComments(parseInput(agreementIdSchema, agreementId));
   }
 }

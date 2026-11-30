@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { OrdersController } from './orders.controller.js';
+import { OrderCommentsController } from './order-comments.controller.js';
 import { OrdersRepository } from './orders.repository.js';
 import { OrdersService } from './orders.service.js';
 import { N8nApiKeyGuard } from '../integrations/n8n/n8n-api-key.guard.js';
@@ -19,7 +20,7 @@ import { RealtimeModule } from '../realtime/realtime.module.js';
 
 @Module({
   imports: [IntegrationsModule, NotificationsModule, RealtimeModule, LogsModule],
-  controllers: [OrdersController, WooOrderInboundController],
+  controllers: [OrdersController, WooOrderInboundController, OrderCommentsController],
   providers: [
     OrdersRepository,
     OrdersService,

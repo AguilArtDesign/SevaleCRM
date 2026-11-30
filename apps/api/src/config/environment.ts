@@ -33,6 +33,9 @@ const baseEnvironmentSchema = z.object({
   N8N_API_KEY: z.string().optional(),
   PRODUCT_IMPORT_ENABLED: z.enum(['true', 'false']).default('false'),
   PROSPECT_IMPORT_ENABLED: z.enum(['true', 'false']).default('false'),
+  // Borrado de comentarios (Convenios y Pedidos). Apagado por defecto: era una herramienta temporal
+  // para limpiar pruebas y el historial real no debería borrarse en operación normal.
+  COMMENTS_DELETE_ENABLED: z.enum(['true', 'false']).default('false'),
   // Cloudflare R2 (API compatible con S3). Opcional: si falta alguna, la subida de logos queda
   // deshabilitada y el formulario lo indica, en lugar de fallar al guardar el convenio.
   R2_ACCOUNT_ID: z.string().trim().optional(),

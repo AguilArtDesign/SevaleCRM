@@ -24,6 +24,7 @@ import {
   Box,
   Check,
   ClockArrowRotateLeft,
+  Comment,
   EllipsisVertical,
   Eye,
   FileText,
@@ -59,6 +60,7 @@ import { useFormattedPhone } from '../components/useFormattedPhone';
 import { ShipmentViewModal } from './ShipmentViewModal';
 import { SiigoQuotationModal } from './SiigoQuotationModal';
 import { OrderActivityModal } from './OrderActivityModal';
+import { OrderCommentsModal } from './OrderCommentsModal';
 import {
   ordersApi,
   type OrderDetailRecord,
@@ -334,6 +336,8 @@ export function OrdersPage() {
     id: number;
     operationCode: string;
   } | null>(null);
+  // Los comentarios se abren sobre el pedido de la fila: el número que se ve en la tabla.
+  const [commentTarget, setCommentTarget] = useState<{ id: number; number: string } | null>(null);
   const [actionTarget, setActionTarget] = useState<OrderActionTarget | null>(null);
   const actionOperationId = actionTarget?.operationId ?? null;
 
@@ -798,6 +802,11 @@ export function OrdersPage() {
                                     id: order.operationId,
                                     operationCode: order.operationCode,
                                   });
+                                if (key === 'comments')
+                                  setCommentTarget({
+                                    id: order.id,
+                                    number: String(order.wooOrderId ?? order.id),
+                                  });
                                 if (key === 'siigo-quotation') {
                                   quotation.reset();
                                   setActionTarget({
@@ -830,6 +839,12 @@ export function OrdersPage() {
                                 <Dropdown.Item id="view" textValue="Ver pedido">
                                   <Eye className="size-4 shrink-0 text-muted" />
                                   <Label>Ver pedido</Label>
+                                </Dropdown.Item>
+                                {/* Disponible para todos los roles que ven Pedidos: logística
+                                    también deja novedades sobre el despacho. */}
+                                <Dropdown.Item id="comments" textValue="Comentarios">
+                                  <Comment className="size-4 shrink-0 text-muted" />
+                                  <Label>Comentarios</Label>
                                 </Dropdown.Item>
                                 {canManage && order.status === 'PENDING' && (
                                   <Dropdown.Item id="edit" textValue="Editar pedido">
@@ -1094,6 +1109,8 @@ export function OrdersPage() {
       )}
 
       <OrderActivityModal order={activityTarget} onClose={() => setActivityTarget(null)} />
+
+      <OrderCommentsModal order={commentTarget} onClose={() => setCommentTarget(null)} />
 
       {/*
         Se abre con el objetivo en la mano y se desmonta al cerrar. Con la variante que mantiene el

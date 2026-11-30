@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Spinner } from '@heroui/react';
 import { ArrowLeft } from '@gravity-ui/icons';
 import { hasPermission } from '@sevale/permissions';
+import { useCommentsDeletionEnabled } from '../config/useCommentsDeletion';
 import { useCurrentUser } from '../users/useCurrentUser';
 import { agreementsApi } from './api';
 import { AgreementDetail, AgreementDetailError } from './AgreementDetail';
@@ -19,11 +20,14 @@ export function AgreementDetailPage() {
   const queryClient = useQueryClient();
   const { user } = useCurrentUser();
   const role = user?.role;
+  const commentsDeletionEnabled = useCommentsDeletionEnabled();
   const canUpdate = Boolean(role && hasPermission(role, 'agreements.update'));
   const canComment = Boolean(role && hasPermission(role, 'agreements.comments.create'));
   // Borrar tareas y seguimiento solo sirve para limpiar contenido de prueba: lo tiene el
-  // administrador y nadie más.
-  const canDeleteComments = Boolean(role && hasPermission(role, 'agreements.comments.delete'));
+  // administrador y nadie más. El borrado del seguimiento además está apagado salvo que el servidor
+  // lo habilite con `COMMENTS_DELETE_ENABLED`.
+  const canDeleteComments =
+    commentsDeletionEnabled && Boolean(role && hasPermission(role, 'agreements.comments.delete'));
   const canDeleteTasks = Boolean(role && hasPermission(role, 'agreements.tasks.delete'));
 
   const agreementId = Number(id);

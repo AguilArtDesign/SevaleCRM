@@ -1,26 +1,14 @@
 import { useState } from 'react';
-import { Alert, AlertDialog, Avatar, Button, Spinner, TextField, toast } from '@heroui/react';
+import { AlertDialog, Button, TextField, toast } from '@heroui/react';
 import { PaperPlane, TrashBin } from '@gravity-ui/icons';
+import { CommentThread } from '../components/CommentThread';
 import { Textarea } from '../components/Textarea';
-import { userAvatarGradient } from '../users/presentation';
 import { agreementsApi, type AgreementCommentRecord } from './api';
-import { chatDay, chatTime, messageFrom } from './presentation';
-
-function initials(name: string | null): string {
-  if (!name) return '?';
-  return (
-    name
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((word) => word[0]?.toUpperCase() ?? '')
-      .join('') || '?'
-  );
-}
+import { messageFrom } from './presentation';
 
 /**
- * Historial de lo hablado con la empresa, presentado como una conversación: cada intervención lleva
- * quién la escribió y cuándo, y el historial se lee de arriba abajo en orden cronológico.
+ * Historial de lo hablado con la empresa. Lo comparte con Pedidos el componente de conversación;
+ * aquí se añade el compositor y las acciones de limpieza.
  *
  * El seguimiento es historial y no se edita. Borrar existe solo para el administrador, mientras el
  * módulo se define: sirve para limpiar las pruebas y desaparece al retirar el permiso.
@@ -109,9 +97,9 @@ export function AgreementComments({
   };
 
   return (
-    <div className="agreement-chat">
+    <div className="comment-chat">
       {canDelete && comments.length > 0 && (
-        <div className="agreement-chat-toolbar">
+        <div className="comment-chat-toolbar">
           <Button size="sm" variant="ghost" onPress={() => setClearOpen(true)}>
             <TrashBin width={14} height={14} />
             Vaciar seguimiento
@@ -119,78 +107,23 @@ export function AgreementComments({
         </div>
       )}
 
-      <div className="agreement-chat-scroll">
-        {isPending ? (
-          <div className="customers-empty">
-            <Spinner />
-            <span>Cargando seguimiento…</span>
-          </div>
-        ) : isError ? (
-          <Alert status="danger">
-            <Alert.Content>
-              <Alert.Description>{messageFrom(error)}</Alert.Description>
-            </Alert.Content>
-          </Alert>
-        ) : comments.length === 0 ? (
-          <p className="agreement-empty">Todavía no hay seguimiento en este convenio.</p>
-        ) : (
-          <ol className="agreement-chat-list">
-            {comments.map((comment) => {
-              const authorName = comment.author?.name ?? null;
-              const authorId = comment.author?.id ?? null;
-              // El propio mensaje va a la derecha: es la seña de identidad de un chat.
-              const isOwn = currentUserId !== null && authorId === currentUserId;
-              return (
-                <li
-                  key={comment.id}
-                  className={
-                    isOwn ? 'agreement-chat-item agreement-chat-item--own' : 'agreement-chat-item'
-                  }
-                >
-                  <Avatar size="sm" className="agreement-chat-avatar">
-                    <Avatar.Fallback
-                      className="user-avatar-fallback"
-                      style={userAvatarGradient(authorId ?? authorName ?? 'SevaleCRM')}
-                    >
-                      {initials(authorName)}
-                    </Avatar.Fallback>
-                  </Avatar>
-                  <div className="agreement-chat-bubble">
-                    {/* El nombre solo se repite en los mensajes ajenos: en el propio, la posición ya
-                        dice quién escribió. */}
-                    {!isOwn && (
-                      <span className="agreement-chat-author">
-                        {authorName ?? 'Usuario eliminado'}
-                      </span>
-                    )}
-                    <p>{comment.comment}</p>
-                    <span className="agreement-chat-time">
-                      {chatDay(comment.createdAt)} · {chatTime(comment.createdAt)}
-                    </span>
-                  </div>
-                  {canDelete && (
-                    <Button
-                      className="agreement-chat-delete"
-                      size="sm"
-                      variant="ghost"
-                      isIconOnly
-                      isDisabled={isDeleting || isClearing}
-                      aria-label={`Eliminar el comentario de ${authorName ?? 'usuario eliminado'}`}
-                      onPress={() => setDeleteTarget(comment)}
-                    >
-                      <TrashBin width={13} height={13} />
-                    </Button>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
-        )}
+      <div className="comment-chat-scroll">
+        <CommentThread
+          comments={comments}
+          isPending={isPending}
+          isError={isError}
+          error={error}
+          currentUserId={currentUserId}
+          canDelete={canDelete}
+          isDeleting={isDeleting || isClearing}
+          emptyText="Todavía no hay seguimiento en este convenio."
+          onDelete={setDeleteTarget}
+        />
       </div>
 
       {canComment && (
-        <div className="agreement-comment-form">
-          <TextField className="agreement-comment-field">
+        <div className="comment-compose">
+          <TextField className="comment-compose-field">
             <Textarea
               aria-label="Nuevo comentario"
               variant="secondary"

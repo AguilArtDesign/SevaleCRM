@@ -178,6 +178,7 @@ model User {
   customersCreated            Customer[]          @relation("CustomerCreatedBy")
   customerEvents              CustomerEvent[]     @relation("CustomerEventActor")
   orderEvents                 OrderEvent[]        @relation("OrderEventActor")
+  orderComments               OrderComment[]      @relation("OrderCommentAuthor")
   shipmentEvents              ShipmentEvent[]     @relation("ShipmentEventCreatedBy")
   agreementsCreated           Agreement[]         @relation("AgreementCreatedBy")
   agreementComments           AgreementComment[]  @relation("AgreementCommentAuthor")
@@ -679,6 +680,7 @@ model Order {
   operation            OrderOperation     @relation(fields: [operationId], references: [id], onDelete: Cascade)
   items                OrderItem[]
   coupons              OrderCoupon[]
+  comments             OrderComment[]
   webhookDeliveries    WooOrderDelivery[]
 
   @@unique([operationId, store])
@@ -834,6 +836,25 @@ model OrderEvent {
   @@index([userId, createdAt])
   @@index([createdAt])
   @@map("order_events")
+}
+
+/// Novedades que el equipo escribe sobre un pedido concreto (una fila de tienda). Es historial de
+/// conversación: se agrega y se lee. Borrar existe solo para que la administración limpie contenido
+/// de prueba, igual que el seguimiento de Convenios; no hay edición.
+model OrderComment {
+  id        Int      @id @default(autoincrement())
+  orderId   Int      @map("order_id")
+  userId    String?  @map("user_id") @db.VarChar(36)
+  comment   String   @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  user  User? @relation("OrderCommentAuthor", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([orderId, createdAt])
+  @@index([userId])
+  @@map("order_comments")
 }
 
 model WooOrderDelivery {

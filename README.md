@@ -477,6 +477,24 @@ Al completar, el pedido que ya existe en la tienda se actualiza con un `PUT`: qu
 
 La decisión vive en `completionAllowed`, que el backend resuelve por fila con `completableStoreOperation`, igual que `reopenAllowed` y `quotationAllowed`. `npm run test:orders:reopen` cubre los dos caminos y el corte.
 
+### Comentarios del pedido
+
+La acción **Comentarios** del menú de cada fila abre un modal con las novedades escritas sobre ese
+pedido de tienda. Es el mismo chat del seguimiento de Convenios: cada intervención muestra autor,
+fecha y hora, y el propio mensaje queda a la derecha.
+
+Los comentarios cuelgan del **pedido de la fila**, no de la operación: una operación partida en
+Seratus y Pali tiene un número distinto en cada tienda y cada uno conserva su propia conversación. El
+encabezado muestra ese número (`wooOrderId` o el id local mientras el pedido no exista en la tienda).
+
+Cualquier rol que vea Pedidos puede escribir (`orders.comments.create`). La limpieza —borrar un
+comentario o vaciar la conversación— es una herramienta temporal para contenido de prueba: está
+**apagada por defecto** y solo aparece con `COMMENTS_DELETE_ENABLED=true` y el permiso
+`orders.comments.delete` (solo `ADMIN`). La misma bandera habilita el borrado del seguimiento en
+Convenios; con la bandera apagada el servidor responde `404 COMMENTS_DELETE_DISABLED`. Los endpoints
+son `GET` y `POST /api/orders/rows/:orderId/comments`, y `DELETE` sobre la colección o sobre
+`/:commentId`. Un comentario admite hasta 5000 caracteres.
+
 ## Envíos
 
 El panel de Envíos es la cola de despacho: muestra las operaciones que ya tienen cotización en Siigo, que son las que logística puede separar y despachar, y permite asignarles transportadora, número de guía y estado, y dejar una nota con la novedad del envío.

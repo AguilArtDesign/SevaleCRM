@@ -30,6 +30,10 @@ export const permissions = [
   // Traza de responsabilidades del pedido. Solo el administrador, por la misma razón que la del
   // cliente: sirve para auditar a los comerciales.
   'orders.activity.read',
+  // Novedades escritas sobre un pedido. Cualquier rol que vea Pedidos puede aportar; borrar queda
+  // reservado a la administración, igual que el seguimiento de Convenios.
+  'orders.comments.create',
+  'orders.comments.delete',
   'coupons.read',
   'coupons.create',
   'coupons.update',
@@ -41,7 +45,8 @@ export const permissions = [
   'agreements.comments.create',
   // Solo ADMIN y solo para limpiar contenido de prueba: el seguimiento y las tareas son historial
   // y no deberían borrarse en operación normal. Para retirar la función basta con quitar estas dos
-  // de la lista: ADMIN las pierde y la interfaz esconde los botones sola.
+  // de la lista: ADMIN las pierde y la interfaz esconde los botones sola. El borrado de comentarios
+  // además está apagado por defecto con `COMMENTS_DELETE_ENABLED`, que cubre Convenios y Pedidos.
   'agreements.comments.delete',
   'agreements.tasks.create',
   'agreements.tasks.update',
@@ -105,6 +110,7 @@ export const rolePermissions = {
     'orders.shipping.update',
     'orders.siigo_quote.create',
     'orders.sync.retry',
+    'orders.comments.create',
     'coupons.read',
     'agreements.read',
     'agreements.create',
@@ -123,7 +129,13 @@ export const rolePermissions = {
   ],
   // Envíos queda fuera de logística mientras el panel se estabiliza: no lo ve ni lo consulta. Sus
   // dos permisos de escritura siguen aquí porque la guía se escribe por el endpoint de Pedidos.
-  LOGISTICS: ['inventory.read', 'orders.read', 'orders.shipping.update'],
+  LOGISTICS: [
+    'inventory.read',
+    'orders.read',
+    'orders.shipping.update',
+    // Logística ve la cola de despacho y necesita dejar novedades en el pedido.
+    'orders.comments.create',
+  ],
 } as const satisfies Record<Role, readonly Permission[]>;
 
 export function hasPermission(role: Role, permission: Permission): boolean {

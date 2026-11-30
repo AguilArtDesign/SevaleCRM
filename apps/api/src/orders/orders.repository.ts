@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import type { OrderListQuery, UpdateShipmentInput } from '@sevale/validation';
+import type {
+  CreateOrderCommentInput,
+  OrderListQuery,
+  UpdateShipmentInput,
+} from '@sevale/validation';
 import { PrismaService } from '../database/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { PreparedOperation, PreparedStoreOrder } from './orders.types.js';
@@ -45,6 +49,10 @@ export const orderDetailInclude = {
 export type OrderOperationDetail = Prisma.OrderOperationGetPayload<{
   include: typeof orderDetailInclude;
 }>;
+
+const orderCommentInclude = {
+  user: { select: { id: true, name: true, email: true } },
+} as const;
 
 /** Datos de la operación que acompañan a cada pedido de tienda en el historial del cliente. */
 const customerOrderOperationSelect = {
@@ -958,6 +966,55 @@ export class OrdersRepository {
       });
       return { outcome: 'REOPENED', operation: reopened };
     });
+  }
+
+  // --- Comentarios -------------------------------------------------------------------------
+
+  findOrder(id: number) {
+    return this.prisma.order.findFirst({
+      where: { id, operation: { is: { deletedAt: null } } },
+      select: { id: true, wooOrderId: true, operationId: true },
+    });
+  }
+
+  comments(orderId: number, page: number, pageSize: number) {
+    const where: Prisma.OrderCommentWhereInput = { orderId };
+    return this.prisma.$transaction([
+      this.prisma.orderComment.findMany({
+        where,
+        // Cronológico, como el seguimiento de Convenios: arriba lo primero que se habló.
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        include: orderCommentInclude,
+      }),
+      this.prisma.orderComment.count({ where }),
+    ]);
+  }
+
+  createComment(orderId: number, userId: string, data: CreateOrderCommentInput) {
+    return this.prisma.orderComment.create({
+      data: { orderId, userId, comment: data.comment },
+      include: orderCommentInclude,
+    });
+  }
+
+  findComment(orderId: number, commentId: number) {
+    return this.prisma.orderComment.findFirst({
+      where: { id: commentId, orderId },
+      include: orderCommentInclude,
+    });
+  }
+
+  deleteComment(commentId: number) {
+    return this.prisma.orderComment.delete({
+      where: { id: commentId },
+      include: orderCommentInclude,
+    });
+  }
+
+  clearComments(orderId: number) {
+    return this.prisma.orderComment.deleteMany({ where: { orderId } });
   }
 
   async delete(id: number): Promise<DeleteResult> {

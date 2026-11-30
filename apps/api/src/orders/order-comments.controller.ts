@@ -1,0 +1,83 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Post,
+  Query,
+  Req,
+} from '@nestjs/common';
+import {
+  createOrderCommentSchema,
+  orderCommentIdSchema,
+  orderCommentsQuerySchema,
+  orderIdSchema,
+} from '@sevale/validation';
+import type { ZodType } from 'zod';
+import type { AuthenticatedRequest } from '../auth/auth.guard.js';
+import { requireCommentsDeletionEnabled } from '../common/comments-deletion.js';
+import { RequirePermissions } from '../permissions/require-permissions.decorator.js';
+import { OrdersService } from './orders.service.js';
+
+function parseInput<T>(schema: ZodType<T>, input: unknown): T {
+  const result = schema.safeParse(input);
+  if (result.success) return result.data;
+  throw new BadRequestException({
+    success: false,
+    error: {
+      code: 'VALIDATION_ERROR',
+      message: result.error.issues[0]?.message || 'Los datos enviados no son válidos.',
+    },
+  });
+}
+
+// Novedades de un pedido de tienda. La ruta cuelga de `rows/:orderId` porque el `:id` de Pedidos
+// identifica la operación; `wooOrderId` no sirve como clave porque los pedidos creados en el CRM
+// todavía no lo tienen. El borrado existe solo para que el administrador limpie contenido de prueba.
+@Controller('orders/rows/:orderId/comments')
+@RequirePermissions('orders.read')
+export class OrderCommentsController {
+  constructor(private readonly orders: OrdersService) {}
+
+  @Get()
+  list(@Param('orderId') orderId: string, @Query() query: unknown) {
+    return this.orders.comments(
+      parseInput(orderIdSchema, orderId),
+      parseInput(orderCommentsQuerySchema, query),
+    );
+  }
+
+  @Post()
+  @RequirePermissions('orders.comments.create')
+  create(
+    @Param('orderId') orderId: string,
+    @Body() body: unknown,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.orders.addComment(
+      parseInput(orderIdSchema, orderId),
+      parseInput(createOrderCommentSchema, body),
+      request.auth.user.id,
+    );
+  }
+
+  @Delete(':commentId')
+  @RequirePermissions('orders.comments.delete')
+  remove(@Param('orderId') orderId: string, @Param('commentId') commentId: string) {
+    requireCommentsDeletionEnabled();
+    return this.orders.removeComment(
+      parseInput(orderIdSchema, orderId),
+      parseInput(orderCommentIdSchema, commentId),
+    );
+  }
+
+  // Vaciar la conversación entera. Sin `:commentId` para no chocar con el borrado individual.
+  @Delete()
+  @RequirePermissions('orders.comments.delete')
+  clear(@Param('orderId') orderId: string) {
+    requireCommentsDeletionEnabled();
+    return this.orders.clearComments(parseInput(orderIdSchema, orderId));
+  }
+}

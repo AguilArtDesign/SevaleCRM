@@ -447,6 +447,21 @@ export const customerActivityQuerySchema = z.object({
 // pasó con cada sincronización y cotización.
 export const orderActivityQuerySchema = customerActivityQuerySchema;
 
+// Novedades del pedido: el historial de la conversación, como el seguimiento de un convenio. Se
+// pagina igual que la actividad para que una conversación larga no viaje completa.
+export const orderCommentsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(50),
+});
+
+export const createOrderCommentSchema = z.object({
+  comment: z
+    .string()
+    .trim()
+    .min(1, 'Escribe un comentario.')
+    .max(5_000, 'El comentario no puede superar los 5000 caracteres.'),
+});
+
 export const customerSiigoLookupSchema = z.object({
   identification: z
     .string()
@@ -676,6 +691,11 @@ export const orderIdSchema = z.coerce
   .number()
   .int('El identificador del pedido no es válido.')
   .positive('El identificador del pedido no es válido.');
+
+export const orderCommentIdSchema = z.coerce
+  .number()
+  .int('El identificador del comentario no es válido.')
+  .positive('El identificador del comentario no es válido.');
 
 export const updateShipmentSchema = z
   .object({
@@ -1326,6 +1346,8 @@ export type CustomerSiigoLookupQuery = z.infer<typeof customerSiigoLookupSchema>
 export type CustomerResolveQuery = z.infer<typeof customerResolveQuerySchema>;
 export type CustomerActivityQuery = z.infer<typeof customerActivityQuerySchema>;
 export type OrderActivityQuery = z.infer<typeof orderActivityQuerySchema>;
+export type OrderCommentsQuery = z.infer<typeof orderCommentsQuerySchema>;
+export type CreateOrderCommentInput = z.infer<typeof createOrderCommentSchema>;
 export type CustomerSyncInput = z.infer<typeof customerSyncSchema>;
 export type CustomerSiigoLocationInput = z.infer<typeof customerSiigoLocationSchema>;
 export type CreateCouponInput = z.infer<typeof createCouponSchema>;
