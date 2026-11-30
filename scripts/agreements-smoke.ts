@@ -8,6 +8,9 @@ import { PrismaService } from '../apps/api/src/database/prisma.service.js';
 import { Role } from '../apps/api/src/generated/prisma/client.js';
 
 process.env.BETTER_AUTH_SECRET ||= 'local-agreements-smoke-secret-at-least-32-chars';
+// La limpieza de comentarios es una herramienta temporal apagada por defecto. El smoke la prueba,
+// así que la habilita solo para su propio proceso; el CI y la operación normal no la tocan.
+process.env.COMMENTS_DELETE_ENABLED = 'true';
 
 const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), {
   logger: false,
