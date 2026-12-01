@@ -83,6 +83,17 @@ for (const email of [
   equal(sanitizeCustomerEmail(email), null, `El email ${email} debe descartarse`);
 }
 
+equal(
+  sanitizeCustomerEmail(' Comercios@Seratus.com.co '),
+  'comercios@seratus.com.co',
+  'La cuenta de comercios debe permitirse aunque su dominio sea interno',
+);
+equal(
+  sanitizeCustomerEmail('otro@seratus.com.co'),
+  null,
+  'Solo la cuenta de comercios puede usar el dominio interno de Seratus',
+);
+
 equal(sanitizePostalCode('00000'), null, 'El código postal de ceros debe descartarse');
 equal(sanitizePostalCode('000000'), null, 'El código postal de ceros debe descartarse');
 equal(sanitizePostalCode('050040'), '050040', 'Los ceros iniciales deben conservarse');

@@ -14,6 +14,13 @@ export const INTERNAL_CUSTOMER_EMAIL_DOMAINS = new Set([
   'sevale.com',
 ]);
 
+/**
+ * Correos de dominios internos que sí representan a un cliente real. La regla general los descarta
+ * porque suelen ser del personal, pero la cuenta de comercios de Seratus se usa para atender a los
+ * clientes y debe poder registrarse. Solo se permiten las direcciones exactas de esta lista.
+ */
+export const ALLOWED_INTERNAL_CUSTOMER_EMAILS = new Set(['comercios@seratus.com.co']);
+
 const ADDRESS_PLACEHOLDERS = new Set([
   'no aplica',
   'n/a',
@@ -122,6 +129,7 @@ export function sanitizeCustomerEmail(value: unknown): string | null {
   if (!candidate) return null;
   const parsed = emailSchema.safeParse(candidate);
   if (!parsed.success) return null;
+  if (ALLOWED_INTERNAL_CUSTOMER_EMAILS.has(parsed.data)) return parsed.data;
   const domain = parsed.data.slice(parsed.data.lastIndexOf('@') + 1);
   return INTERNAL_CUSTOMER_EMAIL_DOMAINS.has(domain) ? null : parsed.data;
 }
