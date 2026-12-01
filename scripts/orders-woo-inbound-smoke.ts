@@ -292,6 +292,51 @@ try {
     throw new Error('order.updated no actualizó estado, total o líneas.');
   }
 
+  // Una operación con dos tiendas suma los importes de ambas: el webhook de una sola trae los
+  // suyos y no debe reemplazar el total de la operación.
+  await prisma.order.create({
+    data: {
+      operationId: created.operationId,
+      store: 'PALI',
+      wooOrderId: BigInt(Number(wooOrderId) + 999),
+      subtotal: 50000,
+      discountTotal: 0,
+      shippingTotal: 0,
+      total: 50000,
+    },
+  });
+  const multiStoreResponse = await post(
+    orderPayload({
+      event: 'order.updated',
+      deliveryId: randomUUID(),
+      status: 'completed',
+      total: '205000.00',
+      modified: '2026-09-17T17:00:00',
+      sku: seratusSku,
+      productId: 9100,
+      variationId: 9101,
+    }),
+  );
+  await expectStatus(multiStoreResponse, 200, 'Actualización con pedido de otra tienda');
+  const multiStoreOperation = await prisma.orderOperation.findUniqueOrThrow({
+    where: { id: created.operationId },
+  });
+  if (
+    Number(multiStoreOperation.subtotal) !== 250000 ||
+    Number(multiStoreOperation.discountTotal) !== 10000 ||
+    Number(multiStoreOperation.shippingTotal) !== 5000 ||
+    Number(multiStoreOperation.total) !== 255000
+  ) {
+    throw new Error(
+      `La operación con dos tiendas no sumó sus pedidos: ${JSON.stringify({
+        subtotal: Number(multiStoreOperation.subtotal),
+        discountTotal: Number(multiStoreOperation.discountTotal),
+        shippingTotal: Number(multiStoreOperation.shippingTotal),
+        total: Number(multiStoreOperation.total),
+      })}`,
+    );
+  }
+
   const staleResponse = await post(
     orderPayload({
       event: 'order.updated',

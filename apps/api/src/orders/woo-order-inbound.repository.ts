@@ -272,10 +272,6 @@ export class WooOrderInboundRepository {
       if (existingOrder) {
         operationId = existingOrder.operationId;
         orderId = existingOrder.id;
-        await transaction.orderOperation.update({
-          where: { id: operationId },
-          data: operationData,
-        });
         await transaction.orderItem.deleteMany({ where: { orderId } });
         await transaction.orderCoupon.deleteMany({ where: { orderId } });
         await transaction.order.update({
@@ -290,6 +286,23 @@ export class WooOrderInboundRepository {
                 discountTotal: decimal(coupon.discountTotal),
               })),
             },
+          },
+        });
+        // El payload trae los importes de una sola tienda; la operación es la suma de todas sus
+        // tiendas. Copiarlos tal cual dejaba a una operación con Seratus y Pali con el total de la
+        // última que avisó. Se suman ya con esta fila actualizada.
+        const totals = await transaction.order.aggregate({
+          where: { operationId },
+          _sum: { subtotal: true, discountTotal: true, shippingTotal: true, total: true },
+        });
+        await transaction.orderOperation.update({
+          where: { id: operationId },
+          data: {
+            ...operationData,
+            subtotal: totals._sum.subtotal ?? 0,
+            discountTotal: totals._sum.discountTotal ?? 0,
+            shippingTotal: totals._sum.shippingTotal ?? 0,
+            total: totals._sum.total ?? 0,
           },
         });
       } else {
