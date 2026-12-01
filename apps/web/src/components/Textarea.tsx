@@ -35,6 +35,9 @@ export function Textarea({ value, onChange, ...props }: TextareaProps) {
   return (
     <HeroUITextArea
       {...props}
+      // La altura la calcula el contenido: el tirador de la esquina dejaría el campo en un tamaño
+      // que el texto no justifica.
+      style={{ resize: 'none', ...props.style }}
       ref={ref}
       rows={1}
       value={value}

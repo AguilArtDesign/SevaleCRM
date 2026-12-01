@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Alert, Button, Label, ListBox, Modal, Spinner, TextField } from '@heroui/react';
-import { Car } from '@gravity-ui/icons';
+import { Trolley } from '@gravity-ui/icons';
 import { isShipmentStatusCode, shipmentStatusCatalog } from '@sevale/shared';
 import type { UpdateShipmentInput } from '@sevale/validation';
 import { Input } from '../components/Input';
@@ -226,8 +226,8 @@ export function ShipmentModal({
                 >
                   {({ isPending }) => (
                     <>
-                      {isPending ? <Spinner color="current" size="sm" /> : <Car width={17} />}
-                      {isPending ? 'Guardando' : 'Guardar envío'}
+                      {isPending ? <Spinner color="current" size="sm" /> : <Trolley width={17} />}
+                      {isPending ? 'Guardando' : 'Crear envío'}
                     </>
                   )}
                 </Button>

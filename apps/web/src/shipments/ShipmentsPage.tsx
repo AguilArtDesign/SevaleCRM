@@ -24,6 +24,7 @@ import {
   Clock,
   Comment,
   EllipsisVertical,
+  Trolley,
 } from '@gravity-ui/icons';
 import { resolveShipmentStatus, shipmentStatusCatalog } from '@sevale/shared';
 import { hasPermission } from '@sevale/permissions';
@@ -393,7 +394,7 @@ export function ShipmentsPage() {
                                     id="shipment"
                                     textValue={canAssign ? 'Asignar envío' : 'Ver envío'}
                                   >
-                                    <Car className="size-4 shrink-0 text-muted" />
+                                    <Trolley className="size-4 shrink-0 text-muted" />
                                     <Label>{canAssign ? 'Asignar envío' : 'Ver envío'}</Label>
                                   </Dropdown.Item>
                                   <Dropdown.Item id="comments" textValue="Comentarios">
