@@ -440,8 +440,16 @@ export class SiigoService {
       url,
       { Authorization: `Bearer ${token}`, 'Partner-Id': partnerId },
       'Siigo',
-      // El barrido no debe volcar cien productos por página al panel de Logs.
-      { omitResponseBody: true },
+      {
+        // El barrido no debe volcar cien productos por página al panel de Logs.
+        omitResponseBody: true,
+        // Una página puede tardar varios segundos cuando Siigo está cargado; con el timeout global
+        // de diez segundos, un solo titubeo abortaba el barrido completo. Además se reintenta la
+        // misma página: el trabajo es idempotente y solo se marca interrumpido si el proveedor
+        // sigue sin responder tras los reintentos.
+        timeoutMs: 30_000,
+        retryCount: 2,
+      },
     );
     if (!isRecord(payload) || !Array.isArray(payload.results)) {
       throw invalidIntegrationResponse('Siigo');
@@ -544,14 +552,25 @@ export class SiigoService {
     };
     // La actualización reenvía el documento completo con la misma forma que el alta: Siigo espera el
     // cuerpo entero y reemplaza la lista de ítems por la que llega.
+    // Un pedido mayorista puede traer cientos de ítems y Siigo tarda en validarlos más que el timeout
+    // global de diez segundos. Se espera hasta un minuto; sin reintento, porque un POST repetido
+    // podría dejar una segunda cotización creada en Siigo.
+    const options = { timeoutMs: 60_000 };
     const response = existing
       ? await integrationPut(
           integrationUrl(baseUrl, `quotations/${encodeURIComponent(existing.externalId)}`),
           headers,
           payload,
           'Siigo',
+          options,
         )
-      : await integrationPost(integrationUrl(baseUrl, 'quotations'), headers, payload, 'Siigo');
+      : await integrationPost(
+          integrationUrl(baseUrl, 'quotations'),
+          headers,
+          payload,
+          'Siigo',
+          options,
+        );
     return this.normalizeQuotationResponse(response, input.sellerId, existing?.known);
   }
 
