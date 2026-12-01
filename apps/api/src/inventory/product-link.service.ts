@@ -15,7 +15,6 @@ import { ProductsRepository } from './products.repository.js';
 import { serializeProduct } from './products.service.js';
 import { decimalOrNull, numericChange, pricesAndStockMatch } from './product-prices.js';
 import { RealtimeGateway } from '../realtime/realtime.gateway.js';
-import { NotificationsService } from '../notifications/notifications.service.js';
 
 export type ProductLinkPreview = {
   sku: string;
@@ -88,7 +87,6 @@ export class ProductLinkService {
     private readonly siigo: SiigoService,
     private readonly wooCommerce: WooCommerceService,
     private readonly realtime: RealtimeGateway,
-    private readonly notifications: NotificationsService,
   ) {}
 
   async preview(sku: string): Promise<ProductLinkPreview> {
@@ -205,7 +203,6 @@ export class ProductLinkService {
         productName: store.productName,
         imageUrl: store.imageUrl,
       });
-      await this.notifications.createProductLinked(product);
       this.realtime.emitProductCreated(product);
       return serializeProduct(product);
     } catch (error) {
@@ -284,7 +281,6 @@ export class ProductLinkService {
       imageUrl: store.imageUrl,
     });
     const changes = productChanges(existingProduct, preview);
-    await this.notifications.createProductLinkUpdate(updated, changes);
     this.realtime.emitProductUpdated(updated, changes);
     return serializeProduct(updated);
   }

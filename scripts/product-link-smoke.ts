@@ -333,17 +333,9 @@ try {
   ) {
     throw new Error('La actualización no reemplazó los datos del enlace existente.');
   }
-  const linkUpdateNotifications = await prisma.notification.findMany({
-    where: { productId: duplicate.id },
-  });
-  if (
-    linkUpdateNotifications.length !== 1 ||
-    linkUpdateNotifications[0]?.type !== 'PRODUCT_LINK_UPDATED' ||
-    linkUpdateNotifications[0].title !== 'Producto actualizado' ||
-    linkUpdateNotifications[0].message !==
-      `Producto ${duplicateSku}\nStock 1 ➝ 12\nPrecio COP $1 ➝ $87.500\nPrecio USD $1 ➝ $21,75\nPrecio MXN sin dato ➝ $847\nPrecio EUR sin dato ➝ $45\nEstado Sincronizado ➝ Desactualizado`
-  ) {
-    throw new Error('La actualización del enlace no creó una única notificación consolidada.');
+  // Solo las actualizaciones que envía n8n avisan: refrescar el enlace a mano no toca la campana.
+  if ((await prisma.notification.count({ where: { productId: duplicate.id } })) !== 0) {
+    throw new Error('La actualización del enlace creó una notificación que ya no corresponde.');
   }
 
   expectStatus(
@@ -476,8 +468,8 @@ try {
     siigoWarehousesUpdatedAt: string | null;
   };
   createdProductIds.push(created.id);
-  if ((await prisma.notification.count({ where: { productId: created.id } })) !== 1) {
-    throw new Error('La vinculación no creó su notificación persistente.');
+  if ((await prisma.notification.count({ where: { productId: created.id } })) !== 0) {
+    throw new Error('La vinculación creó una notificación que ya no corresponde.');
   }
   if (
     created.sku !== 'LINK-OK' ||
@@ -724,7 +716,6 @@ try {
   );
 } finally {
   if (createdProductIds.length > 0) {
-    await prisma.notification.deleteMany({ where: { productId: { in: createdProductIds } } });
     await prisma.product.deleteMany({ where: { id: { in: createdProductIds } } });
   }
   await prisma.integrationToken.deleteMany({ where: { provider: tokenProvider } });

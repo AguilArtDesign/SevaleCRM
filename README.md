@@ -337,7 +337,7 @@ PATCH /api/notifications/:id/read
 PATCH /api/notifications/read-all
 ```
 
-La vinculación de un producto crea una notificación. Las actualizaciones de n8n crean notificaciones separadas para cambios reales de stock, precio y estado de sincronización. Si los valores recibidos son idénticos, solo se actualiza `last_check_at`: no se genera una notificación falsa. Después de persistir cada notificación, Socket.IO emite `notification.created` y los usuarios conectados reciben un toast HeroUI.
+La campana de inventario solo avisa las actualizaciones que envía n8n: cada payload crea una notificación cuando cambia el stock, un precio o el estado de sincronización. Vincular un producto o refrescar su enlace a mano no genera avisos; esos movimientos quedan en la ficha del producto. Si los valores recibidos son idénticos, solo se actualiza `last_check_at`: no se genera una notificación falsa. Después de persistir cada notificación, Socket.IO emite `notification.created` y los usuarios conectados reciben un toast HeroUI.
 
 ## Pedidos y cupones
 

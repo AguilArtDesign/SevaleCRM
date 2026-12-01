@@ -26,14 +26,8 @@ function capitalize(value: string) {
 }
 
 function notificationDescription(notification: NotificationRecord) {
-  if (
-    notification.type === 'SIIGO_PRODUCT_UPDATED' ||
-    notification.type === 'PRODUCT_LINK_UPDATED'
-  ) {
-    return notification.message.split('\n')[0] || notification.product?.productName || '';
-  }
-  if (notification.type === 'PRODUCT_LINKED' && notification.product) {
-    return notification.product.productName;
+  if (notification.type === 'SIIGO_PRODUCT_UPDATED') {
+    return notification.message || notification.product?.productName || '';
   }
   // Los avisos de pedido anteriores a la reducción guardaron solo el código en el mensaje; el
   // cliente sigue estando en la operación, así que se muestra en vez de dejar la fila a medias.
@@ -42,12 +36,6 @@ function notificationDescription(notification: NotificationRecord) {
     return `${order.customer.displayName} · ${order.operationCode}`;
   }
   return notification.message;
-}
-
-function notificationChanges(notification: NotificationRecord) {
-  if (notification.type !== 'PRODUCT_LINK_UPDATED') return null;
-  const [, ...changes] = notification.message.split('\n');
-  return changes.join('\n') || null;
 }
 
 export function NotificationCenter() {
@@ -158,9 +146,6 @@ export function NotificationCenter() {
                   )}
                 </div>
                 <p>{notificationDescription(notification)}</p>
-                {notificationChanges(notification) && (
-                  <p className="notification-changes">{notificationChanges(notification)}</p>
-                )}
                 <time dateTime={notification.createdAt}>
                   {notificationTime(notification.createdAt)}
                 </time>

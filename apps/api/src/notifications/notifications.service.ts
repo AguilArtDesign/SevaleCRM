@@ -1,23 +1,9 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { rolePermissions, roles, type Permission } from '@sevale/permissions';
 import type { NotificationListQuery } from '@sevale/validation';
-import type { Product, SyncStatus } from '../generated/prisma/client.js';
+import type { Product } from '../generated/prisma/client.js';
 import { RealtimeGateway, type ProductUpdateChanges } from '../realtime/realtime.gateway.js';
 import { NotificationsRepository } from './notifications.repository.js';
-
-const compactNumber = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 2 });
-
-/** Una moneda puede no existir todavía: el mensaje lo dice en lugar de mostrar un cero falso. */
-function priceText(value: number | null): string {
-  return value === null ? 'sin dato' : `$${compactNumber.format(value)}`;
-}
-
-const statusLabels: Record<SyncStatus, string> = {
-  SYNCED: 'Sincronizado',
-  PENDING: 'Pendiente',
-  OUT_OF_SYNC: 'Desactualizado',
-  ERROR: 'Con error',
-};
 
 function permissionsFor(role: unknown): readonly Permission[] {
   const validRole = roles.find((candidate) => candidate === role);
@@ -97,19 +83,11 @@ export class NotificationsService {
     return { success: true, updated };
   }
 
-  async createProductLinked(product: Product) {
-    return this.create({
-      type: 'PRODUCT_LINKED',
-      title: 'Producto vinculado',
-      message: `${product.productName} · ${product.sku}`,
-      productId: product.id,
-    });
-  }
-
-  createProductLinkUpdate(product: Product, changes: ProductUpdateChanges) {
-    return this.createProductUpdate('PRODUCT_LINK_UPDATED', product, changes, true);
-  }
-
+  /**
+   * Solo la actualización que llega desde n8n avisa: es el único canal que confirma stock y precios
+   * contra Siigo y la tienda. Vincular o refrescar el enlace a mano queda en el propio producto y no
+   * llena la campana.
+   */
   createSiigoProductUpdate(product: Product, changes: ProductUpdateChanges, syncConfirmed = false) {
     if (
       !changes.stock &&
@@ -175,51 +153,6 @@ export class NotificationsService {
     if (!userId) return 'Sistema';
     const user = await this.repository.userName(userId);
     return user?.name ?? 'Sistema';
-  }
-
-  private createProductUpdate(
-    type: 'PRODUCT_LINK_UPDATED' | 'SIIGO_PRODUCT_UPDATED',
-    product: Product,
-    changes: ProductUpdateChanges,
-    includeSyncStatus: boolean,
-  ) {
-    const details: string[] = [];
-    if (changes.stock) {
-      details.push(`Stock ${changes.stock.previous} ➝ ${changes.stock.current}`);
-    }
-    if (changes.priceCop) {
-      details.push(
-        `Precio COP ${priceText(changes.priceCop.previous)} ➝ ${priceText(changes.priceCop.current)}`,
-      );
-    }
-    if (changes.priceUsd) {
-      details.push(
-        `Precio USD ${priceText(changes.priceUsd.previous)} ➝ ${priceText(changes.priceUsd.current)}`,
-      );
-    }
-    if (changes.priceMxn) {
-      details.push(
-        `Precio MXN ${priceText(changes.priceMxn.previous)} ➝ ${priceText(changes.priceMxn.current)}`,
-      );
-    }
-    if (changes.priceEur) {
-      details.push(
-        `Precio EUR ${priceText(changes.priceEur.previous)} ➝ ${priceText(changes.priceEur.current)}`,
-      );
-    }
-    if (includeSyncStatus && changes.syncStatus) {
-      details.push(
-        `Estado ${statusLabels[changes.syncStatus.previous]} ➝ ${statusLabels[changes.syncStatus.current]}`,
-      );
-    }
-    if (details.length === 0) return null;
-
-    return this.create({
-      type,
-      title: 'Producto actualizado',
-      message: [product.productName, ...details].join('\n'),
-      productId: product.id,
-    });
   }
 
   private async create(data: {
