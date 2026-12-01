@@ -660,7 +660,10 @@ const orderOperationFieldsSchema = z
       .transform((value) => value ?? null),
     billing: orderBillingSchema,
     shipping: orderShippingSchema,
-    items: z.array(orderItemInputSchema).min(1, 'Agrega al menos un producto.').max(200),
+    items: z
+      .array(orderItemInputSchema)
+      .min(1, 'Agrega al menos un producto.')
+      .max(1_000, 'Un pedido no puede tener más de 1.000 productos.'),
   })
   .strict();
 
@@ -975,7 +978,10 @@ const wooInboundOrderSchema = z
       phone: '',
     }),
     meta_data: z.array(wooMetadataSchema).max(500).default([]),
-    line_items: z.array(wooLineItemSchema).min(1).max(200),
+    line_items: z
+      .array(wooLineItemSchema)
+      .min(1)
+      .max(1_000, 'El pedido no puede tener más de 1.000 productos.'),
     coupon_lines: z.array(wooCouponLineSchema).max(20).default([]),
     shipping_lines: z.array(wooShippingLineSchema).max(20).default([]),
   })
