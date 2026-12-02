@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { INTERNAL_DISPATCH_CARRIER } from '@sevale/shared';
 import type { ShipmentListQuery } from '@sevale/validation';
 import { PrismaService } from '../database/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -131,9 +132,9 @@ export class ShipmentsRepository {
       return transaction.shipmentEvent.create({
         data: {
           shipmentId: shipment.id,
-          // El evento guarda el estado que tenía el envío al escribir la novedad: la columna no es
-          // nula y el cambio de estado sigue siendo cosa de asignar el envío.
-          status: shipment.status || 'PREPARING',
+          // El evento guarda el estado que tenía el envío al escribir la novedad. En un despacho
+          // interno ese estado no existe y la columna queda nula.
+          status: shipment.status,
           note,
           createdByUserId,
         },
@@ -174,11 +175,16 @@ export class ShipmentsRepository {
       });
     }
     if (guide === 'pending') {
+      // Un despacho interno nunca tendrá guía, así que no puede quedarse para siempre en la cola
+      // de «sin guía». El OR con `carrier: null` evita que el NOT excluya por comparación con NULL.
+      const notInternalDispatch: Prisma.ShipmentWhereInput = {
+        OR: [{ carrier: null }, { NOT: { carrier: INTERNAL_DISPATCH_CARRIER } }],
+      };
       filters.push({
         OR: [
           { shipment: { is: null } },
-          { shipment: { is: { trackingNumber: null } } },
-          { shipment: { is: { trackingNumber: '' } } },
+          { shipment: { is: { trackingNumber: null, ...notInternalDispatch } } },
+          { shipment: { is: { trackingNumber: '', ...notInternalDispatch } } },
         ],
       });
     } else if (guide === 'assigned') {

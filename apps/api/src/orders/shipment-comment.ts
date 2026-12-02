@@ -1,4 +1,4 @@
-import { isShipmentStatusCode, resolveShipmentStatus } from '@sevale/shared';
+import { isInternalDispatch, isShipmentStatusCode, resolveShipmentStatus } from '@sevale/shared';
 import type { UpdateShipmentInput } from '@sevale/validation';
 
 /**
@@ -15,20 +15,29 @@ const shipmentCommentActions = {
   RETURNED: 'Se ha devuelto el pedido',
 } as const;
 
-export function buildShipmentComment(input: UpdateShipmentInput): string {
-  const code = input.status.trim().toUpperCase();
+export function buildShipmentComment(input: UpdateShipmentInput, isNewShipment: boolean): string {
+  const note = input.note?.trim();
+  // El despacho interno no tiene transportadora, guía ni estado: solo cuenta que se registró o que
+  // se actualizó, y la nota si la hay.
+  if (isInternalDispatch(input.carrier)) {
+    const comment = isNewShipment
+      ? 'Se ha registrado un despacho interno.'
+      : 'Se ha actualizado el despacho interno.';
+    return note ? `${comment} ${note}` : comment;
+  }
+
+  const code = (input.status ?? '').trim().toUpperCase();
   const status = resolveShipmentStatus(code).label;
   // Un estado antiguo fuera del catálogo («En camino») se conserva tal cual en vez de inventarle
   // una conjugación que no le corresponde.
   const action = isShipmentStatusCode(code)
     ? shipmentCommentActions[code]
     : `Se ha actualizado el pedido a ${status}`;
-  const note = input.note?.trim();
   // La transportadora y la guía solo se mencionan al preparar el envío: repetirlas en cada novedad
   // llenaría la conversación con el mismo dato. La nota va tal cual, sin la etiqueta «Nota:».
   const comment =
     code === 'PREPARING'
-      ? `${action} por ${input.carrier} con el Número de Guía ${input.trackingNumber}.`
+      ? `${action} por ${input.carrier} con el Número de Guía ${input.trackingNumber ?? ''}.`
       : `${action}.`;
 
   return note ? `${comment} ${note}` : comment;

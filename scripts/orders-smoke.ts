@@ -1363,6 +1363,177 @@ try {
   ) {
     throw new Error('La mención se filtró a una persona que no fue mencionada.');
   }
+
+  // Despacho interno: sin guía, sin estado, sin correo al cliente y sin sincronización a Woo.
+  const internalResponse = await api('/api/orders', adminCookie, {
+    method: 'POST',
+    body: JSON.stringify(basePayload),
+  });
+  expectStatus(internalResponse, 201, 'Creación para despacho interno');
+  const internalOperation = (await internalResponse.json()) as {
+    id: number;
+    operationCode: string;
+  };
+  operationIds.push(internalOperation.id);
+  const internalFingerprint = `smoke-internal-${runId}`;
+  const internalQuotationClaim = await ordersRepository.claimSiigoQuotation(
+    internalOperation.id,
+    internalFingerprint,
+  );
+  if (internalQuotationClaim.outcome !== 'CLAIMED') {
+    throw new Error('No se reservó la cotización del despacho interno.');
+  }
+  await ordersRepository.markSiigoQuotationSynced(
+    internalQuotationClaim.quotationId,
+    {
+      id: randomUUID(),
+      number: '998',
+      name: 'C-1-998',
+      publicUrl: 'https://publicview.siigo.com/document?data=smoke',
+      sellerId: '629',
+      exchangeRate: null,
+    },
+    internalFingerprint,
+  );
+
+  const internalShipmentResponse = await api(
+    `/api/orders/${internalOperation.id}/shipment`,
+    logisticsCookie,
+    {
+      method: 'PUT',
+      body: JSON.stringify({
+        carrier: 'Despacho interno',
+        note: 'Entrega interna a un familiar.',
+      }),
+    },
+  );
+  expectStatus(internalShipmentResponse, 200, 'Creación de despacho interno');
+  const internalShipment = (await internalShipmentResponse.json()) as {
+    shipment: {
+      carrier: string;
+      trackingNumber: string | null;
+      status: string | null;
+      events: Array<{ status: string | null }>;
+      storeSyncs: unknown[];
+    };
+  };
+  if (
+    internalShipment.shipment.carrier !== 'Despacho interno' ||
+    internalShipment.shipment.trackingNumber !== null ||
+    internalShipment.shipment.status !== null ||
+    internalShipment.shipment.events.length !== 1 ||
+    internalShipment.shipment.events[0]?.status !== null ||
+    internalShipment.shipment.storeSyncs.length !== 0
+  ) {
+    throw new Error(
+      'El despacho interno guardó guía, estado o sincronizaciones que no le corresponden.',
+    );
+  }
+  const internalCommentsResponse = await api(
+    `/api/orders/${internalOperation.id}/comments`,
+    adminCookie,
+  );
+  expectStatus(internalCommentsResponse, 200, 'Comentarios del despacho interno');
+  const internalComments = (await internalCommentsResponse.json()) as {
+    data: Array<{ comment: string }>;
+  };
+  const internalComment = internalComments.data.find(({ comment }) =>
+    comment.includes('Se ha registrado un despacho interno.'),
+  );
+  if (
+    !internalComment ||
+    !internalComment.comment.includes('Entrega interna a un familiar.') ||
+    internalComments.data.some(({ comment }) =>
+      comment.includes('Se han enviado los detalles del envío'),
+    )
+  ) {
+    throw new Error('El despacho interno no dejó su comentario o envió correo al cliente.');
+  }
+
+  const internalUpdateResponse = await api(
+    `/api/orders/${internalOperation.id}/shipment`,
+    logisticsCookie,
+    {
+      method: 'PUT',
+      body: JSON.stringify({
+        carrier: 'Despacho interno',
+        note: 'Entregado en mano.',
+      }),
+    },
+  );
+  expectStatus(internalUpdateResponse, 200, 'Actualización de despacho interno');
+  const internalUpdated = (await internalUpdateResponse.json()) as {
+    shipment: { events: Array<{ status: string | null; note: string | null }> };
+  };
+  const internalCommentsAfter = (await (
+    await api(`/api/orders/${internalOperation.id}/comments`, adminCookie)
+  ).json()) as { data: Array<{ comment: string }> };
+  const internalUpdateComment = internalCommentsAfter.data.find(({ comment }) =>
+    comment.includes('Se ha actualizado el despacho interno.'),
+  );
+  if (
+    internalUpdated.shipment.events.length !== 2 ||
+    internalUpdateComment === undefined ||
+    !internalUpdateComment.comment.includes('Entregado en mano.')
+  ) {
+    throw new Error('La nota del despacho interno no quedó en el historial y la conversación.');
+  }
+
+  const internalGuideResponse = await api(
+    `/api/orders/${internalOperation.id}/shipment`,
+    logisticsCookie,
+    {
+      method: 'PUT',
+      body: JSON.stringify({
+        carrier: 'Despacho interno',
+        trackingNumber: 'NO-DEBE',
+        status: 'PREPARING',
+        note: null,
+      }),
+    },
+  );
+  expectStatus(internalGuideResponse, 400, 'Guía en despacho interno');
+  const internalCarrierChangeResponse = await api(
+    `/api/orders/${internalOperation.id}/shipment`,
+    logisticsCookie,
+    {
+      method: 'PUT',
+      body: JSON.stringify({
+        carrier: 'Coordinadora',
+        trackingNumber: 'GUIA-CAMBIO',
+        status: 'PREPARING',
+        note: null,
+      }),
+    },
+  );
+  expectStatus(internalCarrierChangeResponse, 409, 'Cambio de transportadora en despacho interno');
+
+  // El despacho interno no puede quedarse para siempre en la cola de «sin guía».
+  const internalPendingBoardResponse = await api(
+    `/api/shipments?search=${encodeURIComponent(internalOperation.operationCode)}&guide=pending&page=1&pageSize=20`,
+    adminCookie,
+  );
+  expectStatus(internalPendingBoardResponse, 200, 'Panel de envíos sin guía');
+  const internalPendingBoard = (await internalPendingBoardResponse.json()) as {
+    data: unknown[];
+    pending: number;
+  };
+  const internalBoardResponse = await api(
+    `/api/shipments?search=${encodeURIComponent(internalOperation.operationCode)}&guide=all&page=1&pageSize=20`,
+    adminCookie,
+  );
+  expectStatus(internalBoardResponse, 200, 'Panel de envíos del despacho interno');
+  const internalBoard = (await internalBoardResponse.json()) as {
+    data: Array<{ shipment: { carrier: string | null; trackingNumber: string | null } | null }>;
+  };
+  if (
+    internalPendingBoard.data.length !== 0 ||
+    internalBoard.data.length !== 1 ||
+    internalBoard.data[0]?.shipment?.carrier !== 'Despacho interno' ||
+    internalBoard.data[0]?.shipment?.trackingNumber !== null
+  ) {
+    throw new Error('El despacho interno quedó en la cola de envíos sin guía.');
+  }
   expectStatus(
     await api(`/api/customers/${customer.id}`, adminCookie, { method: 'DELETE' }),
     409,

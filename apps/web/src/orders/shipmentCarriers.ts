@@ -1,3 +1,5 @@
+import { INTERNAL_DISPATCH_CARRIER } from '@sevale/shared';
+
 /**
  * Transportadoras que ofrece el formulario de envío. La base guarda el nombre como texto libre —y
  * WooCommerce lo publica en `_wot_tracking_carrier`—, así que este catálogo son las opciones de la
@@ -39,6 +41,14 @@ export const shipmentCarrierCatalog: readonly ShipmentCarrier[] = [
     logo: '/img/interrapidisimo.svg',
     logoDark: '/img/interrapidisimo-dark.svg',
     favicon: '/img/interrapidisimo-favicon.svg',
+  },
+  {
+    // Se entrega en mano: no lleva guía ni estado y no dispara el correo al cliente.
+    id: INTERNAL_DISPATCH_CARRIER,
+    label: INTERNAL_DISPATCH_CARRIER,
+    logo: '/img/despacho-interno.svg',
+    logoDark: '/img/despacho-interno-dark.svg',
+    favicon: '/img/despacho-interno-favicon.svg',
   },
 ];
 

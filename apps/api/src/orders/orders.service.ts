@@ -17,6 +17,7 @@ import type {
   UpdateOrderOperationInput,
 } from '@sevale/validation';
 import {
+  isInternalDispatch,
   orderCurrency,
   resolveCouponType,
   resolvePaymentMethod,
@@ -766,7 +767,9 @@ export class OrdersService {
    */
   private async sendShipmentEmail(operation: OrderOperationDetail, actorId: string) {
     const shipment = operation.shipment;
-    if (!shipment?.carrier || !shipment.trackingNumber) return;
+    // El despacho interno se entrega en mano: no hay guía ni rastreo que contarle al cliente.
+    if (!shipment || isInternalDispatch(shipment.carrier)) return;
+    if (!shipment.carrier || !shipment.trackingNumber) return;
     const email = operation.customer.email?.trim();
     if (!email) {
       this.logger.warn(

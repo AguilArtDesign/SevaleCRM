@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isInternalDispatch } from '@sevale/shared';
 
 export const emailSchema = z.string().trim().toLowerCase().email('Ingresa un correo válido.');
 
@@ -708,13 +709,58 @@ export const orderCommentIdSchema = z.coerce
 export const updateShipmentSchema = z
   .object({
     carrier: z.string().trim().min(1, 'Ingresa la transportadora.').max(191),
-    trackingNumber: z.string().trim().min(1, 'Ingresa el número de guía.').max(191),
-    status: z.string().trim().min(1, 'Ingresa el estado del envío.').max(100),
+    // El despacho interno no lleva guía ni estado; las transportadoras reales sí los exigen. El
+    // refinamiento de abajo decide según la transportadora para no repetir la regla en el API.
+    trackingNumber: z
+      .string()
+      .trim()
+      .max(191)
+      .nullish()
+      .transform((value) => value || null),
+    status: z
+      .string()
+      .trim()
+      .max(100)
+      .nullish()
+      .transform((value) => value || null),
     note: z
       .union([z.string().trim().max(2_000), z.null(), z.undefined()])
       .transform((value) => value || null),
   })
-  .strict();
+  .strict()
+  .superRefine((value, ctx) => {
+    if (isInternalDispatch(value.carrier)) {
+      if (value.trackingNumber) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['trackingNumber'],
+          message: 'El despacho interno no lleva número de guía.',
+        });
+      }
+      if (value.status) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['status'],
+          message: 'El despacho interno no tiene estado de envío.',
+        });
+      }
+      return;
+    }
+    if (!value.trackingNumber) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['trackingNumber'],
+        message: 'Ingresa el número de guía.',
+      });
+    }
+    if (!value.status) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['status'],
+        message: 'Ingresa el estado del envío.',
+      });
+    }
+  });
 
 export const orderListQuerySchema = z
   .object({

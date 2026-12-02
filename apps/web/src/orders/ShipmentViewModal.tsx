@@ -1,5 +1,5 @@
 import { Modal, Spinner } from '@heroui/react';
-import { resolveShipmentStatus } from '@sevale/shared';
+import { isInternalDispatch, resolveShipmentStatus } from '@sevale/shared';
 import type { OrderDetailRecord } from './api';
 
 /**
@@ -42,11 +42,19 @@ export function ShipmentViewModal({
                     </div>
                     <div>
                       <dt>Número de guía</dt>
-                      <dd>{order.shipment.trackingNumber}</dd>
+                      <dd>
+                        {isInternalDispatch(order.shipment.carrier)
+                          ? 'No aplica'
+                          : order.shipment.trackingNumber}
+                      </dd>
                     </div>
                     <div>
                       <dt>Estado</dt>
-                      <dd>{resolveShipmentStatus(order.shipment.status).label}</dd>
+                      <dd>
+                        {isInternalDispatch(order.shipment.carrier)
+                          ? 'No aplica'
+                          : resolveShipmentStatus(order.shipment.status).label}
+                      </dd>
                     </div>
                   </dl>
                 </div>

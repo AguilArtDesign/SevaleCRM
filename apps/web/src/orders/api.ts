@@ -144,7 +144,7 @@ export type OrderDetailRecord = {
     updatedAt: string;
     events: Array<{
       id: number;
-      status: string;
+      status: string | null;
       note: string | null;
       createdAt: string;
       createdBy: { id: string; name: string; email: string } | null;

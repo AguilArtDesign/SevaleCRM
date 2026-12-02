@@ -779,7 +779,8 @@ model ShipmentStoreSync {
 model ShipmentEvent {
   id              Int      @id @default(autoincrement())
   shipmentId      Int      @map("shipment_id")
-  status          String   @db.VarChar(100)
+  /// Nulo en un despacho interno, que no tiene estado de envío.
+  status          String?  @db.VarChar(100)
   note            String?  @db.Text
   createdByUserId String?  @map("created_by_user_id") @db.VarChar(36)
   createdAt       DateTime @default(now()) @map("created_at")

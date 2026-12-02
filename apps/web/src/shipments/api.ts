@@ -24,7 +24,7 @@ export type ShipmentBoardRow = {
       errorMessage: string | null;
     }>;
     lastEvent: {
-      status: string;
+      status: string | null;
       note: string | null;
       createdAt: string;
       author: string | null;
@@ -53,7 +53,7 @@ export type ShipmentsResponse = {
 
 export type ShipmentEventRecord = {
   id: number;
-  status: string;
+  status: string | null;
   note: string | null;
   createdAt: string;
   author: string | null;

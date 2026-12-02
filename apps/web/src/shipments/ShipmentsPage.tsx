@@ -26,7 +26,7 @@ import {
   EllipsisVertical,
   Trolley,
 } from '@gravity-ui/icons';
-import { resolveShipmentStatus, shipmentStatusCatalog } from '@sevale/shared';
+import { isInternalDispatch, resolveShipmentStatus, shipmentStatusCatalog } from '@sevale/shared';
 import { hasPermission } from '@sevale/permissions';
 import type { UpdateShipmentInput } from '@sevale/validation';
 import { Chip } from '../components/Chip';
@@ -301,7 +301,10 @@ export function ShipmentsPage() {
                   const failedSync = row.shipment?.syncs.find(
                     ({ syncStatus }) => syncStatus === 'ERROR',
                   );
-                  const hasGuide = Boolean(row.shipment?.carrier && row.shipment?.trackingNumber);
+                  const hasGuide = Boolean(
+                    row.shipment?.carrier &&
+                    (row.shipment.trackingNumber || isInternalDispatch(row.shipment.carrier)),
+                  );
                   const carrier = findShipmentCarrier(row.shipment?.carrier);
                   const shipmentActionLabel = canAssign
                     ? hasGuide

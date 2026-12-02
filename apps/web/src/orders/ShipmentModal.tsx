@@ -1,7 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Alert, Button, Label, ListBox, Modal, Spinner, TextField } from '@heroui/react';
 import { Trolley } from '@gravity-ui/icons';
-import { canSetShipmentStatus, isShipmentStatusCode, shipmentStatusCatalog } from '@sevale/shared';
+import {
+  canSetShipmentStatus,
+  isInternalDispatch,
+  isShipmentStatusCode,
+  shipmentStatusCatalog,
+} from '@sevale/shared';
 import type { UpdateShipmentInput } from '@sevale/validation';
 import { Input } from '../components/Input';
 import { Select } from '../components/Select';
@@ -65,9 +70,15 @@ export function ShipmentModal({
   const legacyCarrier = carrier && !activeCarrier ? carrier : null;
   /**
    * Con guía y transportadora ya guardadas, esos datos quedan bloqueados: logística solo cambia el
-   * estado y la nota. El API aplica la misma regla aunque alguien llame el endpoint directamente.
+   * estado y la nota. El despacho interno también queda bloqueado en su transportadora porque nace
+   * para entregarse en mano. El API aplica la misma regla aunque alguien llame el endpoint.
    */
-  const isShipmentLocked = Boolean(order?.shipment?.carrier && order?.shipment?.trackingNumber);
+  const isShipmentLocked = Boolean(
+    order?.shipment?.carrier &&
+    (order.shipment.trackingNumber || isInternalDispatch(order.shipment.carrier)),
+  );
+  // El despacho interno no tiene guía ni estado: solo se ofrece la nota.
+  const isInternal = isInternalDispatch(carrier);
   // El envío no retrocede: solo se ofrecen el estado actual y los siguientes. Una novedad o una
   // devolución pueden corregirse a cualquier estado.
   const availableStatuses = shipmentStatusCatalog.filter((entry) =>
@@ -81,8 +92,8 @@ export function ShipmentModal({
     const lockedShipment = isShipmentLocked ? order?.shipment : null;
     void onSubmit({
       carrier: lockedShipment?.carrier ?? carrier,
-      trackingNumber: lockedShipment?.trackingNumber ?? trackingNumber,
-      status,
+      trackingNumber: isInternal ? null : (lockedShipment?.trackingNumber ?? trackingNumber),
+      status: isInternal ? null : status,
       note: note || null,
     });
   };
@@ -184,45 +195,49 @@ export function ShipmentModal({
                           </Select.Popover>
                         </Select>
                       </div>
-                      <TextField isRequired name="trackingNumber">
-                        <Label>Número de guía</Label>
-                        <Input
-                          variant="secondary"
-                          disabled={isShipmentLocked}
-                          value={trackingNumber}
-                          onChange={(event) => setTrackingNumber(event.target.value)}
-                          maxLength={191}
-                        />
-                      </TextField>
-                      <div className="customer-field">
-                        <Label>Estado</Label>
-                        <Select
-                          aria-label="Estado del envío"
-                          value={status || null}
-                          placeholder="Seleccionar estado"
-                          variant="secondary"
-                          onChange={(value) => setStatus(value === null ? '' : String(value))}
-                        >
-                          <Select.Trigger>
-                            <Select.Value />
-                            <Select.Indicator />
-                          </Select.Trigger>
-                          <Select.Popover>
-                            <ListBox>
-                              {legacyStatus && (
-                                <ListBox.Item key={legacyStatus} id={legacyStatus}>
-                                  {legacyStatus}
-                                </ListBox.Item>
-                              )}
-                              {availableStatuses.map((entry) => (
-                                <ListBox.Item key={entry.code} id={entry.code}>
-                                  {entry.label}
-                                </ListBox.Item>
-                              ))}
-                            </ListBox>
-                          </Select.Popover>
-                        </Select>
-                      </div>
+                      {!isInternal && (
+                        <>
+                          <TextField isRequired name="trackingNumber">
+                            <Label>Número de guía</Label>
+                            <Input
+                              variant="secondary"
+                              disabled={isShipmentLocked}
+                              value={trackingNumber}
+                              onChange={(event) => setTrackingNumber(event.target.value)}
+                              maxLength={191}
+                            />
+                          </TextField>
+                          <div className="customer-field">
+                            <Label>Estado</Label>
+                            <Select
+                              aria-label="Estado del envío"
+                              value={status || null}
+                              placeholder="Seleccionar estado"
+                              variant="secondary"
+                              onChange={(value) => setStatus(value === null ? '' : String(value))}
+                            >
+                              <Select.Trigger>
+                                <Select.Value />
+                                <Select.Indicator />
+                              </Select.Trigger>
+                              <Select.Popover>
+                                <ListBox>
+                                  {legacyStatus && (
+                                    <ListBox.Item key={legacyStatus} id={legacyStatus}>
+                                      {legacyStatus}
+                                    </ListBox.Item>
+                                  )}
+                                  {availableStatuses.map((entry) => (
+                                    <ListBox.Item key={entry.code} id={entry.code}>
+                                      {entry.label}
+                                    </ListBox.Item>
+                                  ))}
+                                </ListBox>
+                              </Select.Popover>
+                            </Select>
+                          </div>
+                        </>
+                      )}
                       <TextField name="note">
                         <Label>Nota</Label>
                         <Textarea

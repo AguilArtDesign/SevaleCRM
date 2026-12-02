@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Modal, Spinner, TextField } from '@heroui/react';
 import { PaperPlane } from '@gravity-ui/icons';
-import { resolveShipmentStatus } from '@sevale/shared';
+import { isInternalDispatch, resolveShipmentStatus } from '@sevale/shared';
 import { hasPermission } from '@sevale/permissions';
 import { Chip } from '../components/Chip';
 import { Textarea } from '../components/Textarea';
@@ -40,6 +40,8 @@ export function ShipmentHistoryModal({
   });
   const history = historyQuery.data;
   const shipment = history?.shipment ?? null;
+  // El despacho interno no tiene guía ni estado: esos campos se muestran como no aplicables.
+  const isInternal = isInternalDispatch(shipment?.carrier);
 
   const addNote = useMutation({
     mutationFn: (value: string) => shipmentsApi.addNote(operationId, value),
@@ -91,14 +93,18 @@ export function ShipmentHistoryModal({
                     </div>
                     <div>
                       <dt>Número de guía</dt>
-                      <dd>{shipment?.trackingNumber || 'Sin asignar'}</dd>
+                      <dd>
+                        {isInternal ? 'No aplica' : shipment?.trackingNumber || 'Sin asignar'}
+                      </dd>
                     </div>
                     <div>
                       <dt>Estado</dt>
                       <dd>
-                        {shipment?.status
-                          ? resolveShipmentStatus(shipment.status).label
-                          : 'Sin asignar'}
+                        {isInternal
+                          ? 'No aplica'
+                          : shipment?.status
+                            ? resolveShipmentStatus(shipment.status).label
+                            : 'Sin asignar'}
                       </dd>
                     </div>
                   </dl>
@@ -119,9 +125,11 @@ export function ShipmentHistoryModal({
                 <div className="shipment-history">
                   {shipment.events.map((event) => (
                     <div key={event.id}>
-                      <Chip color={resolveShipmentStatus(event.status).color}>
-                        {resolveShipmentStatus(event.status).label}
-                      </Chip>
+                      {!isInternal && (
+                        <Chip color={resolveShipmentStatus(event.status).color}>
+                          {resolveShipmentStatus(event.status).label}
+                        </Chip>
+                      )}
                       {event.note && <p className="shipment-history-note">{event.note}</p>}
                       <small>
                         {formattedDate(event.createdAt)}

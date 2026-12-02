@@ -46,6 +46,7 @@ export {
 } from './shipment-status.js';
 export { findShipmentTrackingCarrier, resolveShipmentTracking } from './shipment-tracking.js';
 export type { ShipmentTracking } from './shipment-tracking.js';
+export { INTERNAL_DISPATCH_CARRIER, isInternalDispatch } from './shipment-internal.js';
 export type { ShipmentStatusCode } from './shipment-status.js';
 export {
   describePointsError,

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { canSetShipmentStatus } from '@sevale/shared';
+import { canSetShipmentStatus, isInternalDispatch } from '@sevale/shared';
 import type {
   CreateOrderCommentInput,
   OrderListQuery,
@@ -633,23 +633,31 @@ export class OrdersRepository {
 
       // Una vez que logística asignó transportadora y guía, esos datos quedan bloqueados: el
       // formulario solo permite cambiar estado y nota, y la API aplica la misma regla para que la
-      // restricción no dependa de la interfaz.
+      // restricción no dependa de la interfaz. El despacho interno también queda bloqueado en su
+      // transportadora aunque no tenga guía: nace para entregarse en mano.
       const existingShipment = await transaction.shipment.findUnique({
         where: { operationId },
         select: { carrier: true, trackingNumber: true, status: true },
       });
-      if (
-        existingShipment?.carrier &&
-        existingShipment.trackingNumber &&
-        (input.carrier.trim() !== existingShipment.carrier.trim() ||
-          input.trackingNumber.trim() !== existingShipment.trackingNumber.trim())
-      ) {
-        return { outcome: 'LOCKED' };
+      if (existingShipment) {
+        const carrierChanged = input.carrier.trim() !== (existingShipment.carrier ?? '').trim();
+        const guideChanged =
+          (input.trackingNumber ?? '') !== (existingShipment.trackingNumber ?? '');
+        if (
+          (isInternalDispatch(existingShipment.carrier) && carrierChanged) ||
+          (existingShipment.carrier &&
+            existingShipment.trackingNumber &&
+            (carrierChanged || guideChanged))
+        ) {
+          return { outcome: 'LOCKED' };
+        }
       }
       // El estado no retrocede: si el envío ya está en tránsito, no puede volver a Preparando o
-      // Despachado. La regla vive en `@sevale/shared` para que la interfaz y la API coincidan.
+      // Despachado. La regla vive en `@sevale/shared` para que la interfaz y la API coincidan. Un
+      // despacho interno no tiene estado que comparar.
       if (
         existingShipment?.status &&
+        input.status &&
         !canSetShipmentStatus(existingShipment.status, input.status)
       ) {
         return { outcome: 'STATUS_REGRESSION' };
@@ -683,7 +691,7 @@ export class OrdersRepository {
         data: {
           operationId,
           userId: createdByUserId,
-          comment: buildShipmentComment(input),
+          comment: buildShipmentComment(input, existingShipment === null),
         },
       });
       // Asignar el envío es una modificación de la operación, así que también firma la ficha.
@@ -691,27 +699,33 @@ export class OrdersRepository {
         where: { id: operationId },
         data: { updatedByUserId: createdByUserId, updatedByAt: new Date() },
       });
-      for (const order of operation.orders) {
-        const canSynchronize = order.wooOrderId !== null;
-        await transaction.shipmentStoreSync.upsert({
-          where: { shipmentId_store: { shipmentId: shipment.id, store: order.store } },
-          create: {
-            shipmentId: shipment.id,
-            store: order.store,
-            syncStatus: canSynchronize ? 'PENDING' : 'ERROR',
-            lastSyncErrorCode: canSynchronize ? null : 'WOO_ORDER_NOT_CREATED',
-            lastSyncErrorMessage: canSynchronize
-              ? null
-              : `El pedido de ${order.store === 'SERATUS' ? 'Seratus' : 'Pali'} todavía no existe en WooCommerce.`,
-          },
-          update: {
-            syncStatus: canSynchronize ? 'PENDING' : 'ERROR',
-            lastSyncErrorCode: canSynchronize ? null : 'WOO_ORDER_NOT_CREATED',
-            lastSyncErrorMessage: canSynchronize
-              ? null
-              : `El pedido de ${order.store === 'SERATUS' ? 'Seratus' : 'Pali'} todavía no existe en WooCommerce.`,
-          },
-        });
+      if (isInternalDispatch(input.carrier)) {
+        // El despacho interno no viaja a WooCommerce: no hay guía ni estado que publicar. Se
+        // eliminan sincronizaciones previas por si el envío venía de una transportadora real.
+        await transaction.shipmentStoreSync.deleteMany({ where: { shipmentId: shipment.id } });
+      } else {
+        for (const order of operation.orders) {
+          const canSynchronize = order.wooOrderId !== null;
+          await transaction.shipmentStoreSync.upsert({
+            where: { shipmentId_store: { shipmentId: shipment.id, store: order.store } },
+            create: {
+              shipmentId: shipment.id,
+              store: order.store,
+              syncStatus: canSynchronize ? 'PENDING' : 'ERROR',
+              lastSyncErrorCode: canSynchronize ? null : 'WOO_ORDER_NOT_CREATED',
+              lastSyncErrorMessage: canSynchronize
+                ? null
+                : `El pedido de ${order.store === 'SERATUS' ? 'Seratus' : 'Pali'} todavía no existe en WooCommerce.`,
+            },
+            update: {
+              syncStatus: canSynchronize ? 'PENDING' : 'ERROR',
+              lastSyncErrorCode: canSynchronize ? null : 'WOO_ORDER_NOT_CREATED',
+              lastSyncErrorMessage: canSynchronize
+                ? null
+                : `El pedido de ${order.store === 'SERATUS' ? 'Seratus' : 'Pali'} todavía no existe en WooCommerce.`,
+            },
+          });
+        }
       }
       const updated = await transaction.orderOperation.findUniqueOrThrow({
         where: { id: operationId },
