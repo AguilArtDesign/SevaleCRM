@@ -16,8 +16,10 @@
       "mariadb": "3.5.4"
     },
     "deepmerge-ts": "8.0.2",
+    "effect": "3.22.1",
     "mariadb": "3.5.4",
-    "mysql2": "3.24.3"
+    "mysql2": "3.24.3",
+    "ws": "8.23.1"
   },
   "scripts": {
     "dev": "npm run build --workspace @sevale/shared && concurrently --kill-others --names web,api --prefix-colors blue,green \"npm run dev:web\" \"npm run dev:api\"",
