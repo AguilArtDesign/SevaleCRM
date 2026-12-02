@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Alert, Button, Label, ListBox, Modal, Spinner, TextField } from '@heroui/react';
 import { Trolley } from '@gravity-ui/icons';
-import { isShipmentStatusCode, shipmentStatusCatalog } from '@sevale/shared';
+import { canSetShipmentStatus, isShipmentStatusCode, shipmentStatusCatalog } from '@sevale/shared';
 import type { UpdateShipmentInput } from '@sevale/validation';
 import { Input } from '../components/Input';
 import { Select } from '../components/Select';
@@ -63,10 +63,28 @@ export function ShipmentModal({
    */
   const legacyStatus = status && !isShipmentStatusCode(status) ? status : null;
   const legacyCarrier = carrier && !activeCarrier ? carrier : null;
+  /**
+   * Con guía y transportadora ya guardadas, esos datos quedan bloqueados: logística solo cambia el
+   * estado y la nota. El API aplica la misma regla aunque alguien llame el endpoint directamente.
+   */
+  const isShipmentLocked = Boolean(order?.shipment?.carrier && order?.shipment?.trackingNumber);
+  // El envío no retrocede: solo se ofrecen el estado actual y los siguientes. Una novedad o una
+  // devolución pueden corregirse a cualquier estado.
+  const availableStatuses = shipmentStatusCatalog.filter((entry) =>
+    canSetShipmentStatus(order?.shipment?.status, entry.code),
+  );
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    void onSubmit({ carrier, trackingNumber, status, note: note || null });
+    // Bloqueados, se reenvían los valores guardados tal cual: el desplegable muestra la
+    // transportadora normalizada («Interrapidísimo»), pero la base puede tener otra grafía.
+    const lockedShipment = isShipmentLocked ? order?.shipment : null;
+    void onSubmit({
+      carrier: lockedShipment?.carrier ?? carrier,
+      trackingNumber: lockedShipment?.trackingNumber ?? trackingNumber,
+      status,
+      note: note || null,
+    });
   };
 
   return (
@@ -82,7 +100,9 @@ export function ShipmentModal({
                     {order?.shipment ? 'Actualizar envío' : 'Asignar envío'}
                   </Modal.Heading>
                   <p className="shipment-modal-subtitle">
-                    {order?.operationCode ?? 'Cargando pedido…'}
+                    {order?.siigoQuotation?.name
+                      ? `Cotización ${order.siigoQuotation.name}`
+                      : (order?.operationCode ?? 'Cargando pedido…')}
                   </p>
                 </div>
               </Modal.Header>
@@ -114,6 +134,7 @@ export function ShipmentModal({
                         <Select
                           aria-label="Transportadora"
                           isRequired
+                          isDisabled={isShipmentLocked}
                           value={carrier || null}
                           placeholder="Seleccionar transportadora"
                           variant="secondary"
@@ -167,6 +188,7 @@ export function ShipmentModal({
                         <Label>Número de guía</Label>
                         <Input
                           variant="secondary"
+                          disabled={isShipmentLocked}
                           value={trackingNumber}
                           onChange={(event) => setTrackingNumber(event.target.value)}
                           maxLength={191}
@@ -192,7 +214,7 @@ export function ShipmentModal({
                                   {legacyStatus}
                                 </ListBox.Item>
                               )}
-                              {shipmentStatusCatalog.map((entry) => (
+                              {availableStatuses.map((entry) => (
                                 <ListBox.Item key={entry.code} id={entry.code}>
                                   {entry.label}
                                 </ListBox.Item>
@@ -227,7 +249,11 @@ export function ShipmentModal({
                   {({ isPending }) => (
                     <>
                       {isPending ? <Spinner color="current" size="sm" /> : <Trolley width={17} />}
-                      {isPending ? 'Guardando' : 'Crear envío'}
+                      {isPending
+                        ? 'Guardando'
+                        : order?.shipment
+                          ? 'Actualizar envío'
+                          : 'Crear envío'}
                     </>
                   )}
                 </Button>

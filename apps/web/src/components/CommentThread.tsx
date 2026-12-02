@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Alert, Avatar, Button, Spinner } from '@heroui/react';
 import { TrashBin } from '@gravity-ui/icons';
 import { userAvatarGradient, userAvatarSeed, userInitials } from '../users/presentation';
@@ -64,6 +65,7 @@ export function CommentThread<T extends CommentThreadItem>({
   isDeleting = false,
   emptyText,
   onDelete,
+  renderComment,
 }: {
   comments: T[];
   isPending: boolean;
@@ -76,6 +78,8 @@ export function CommentThread<T extends CommentThreadItem>({
   isDeleting?: boolean;
   emptyText: string;
   onDelete: (comment: T) => void;
+  /** Permite enriquecer el texto (por ejemplo, enlazar una guía) sin tocar los demás usos. */
+  renderComment?: (comment: string) => ReactNode;
 }) {
   if (isPending) {
     return (
@@ -127,7 +131,7 @@ export function CommentThread<T extends CommentThreadItem>({
               {!isOwn && (
                 <span className="comment-chat-author">{authorName ?? 'Usuario eliminado'}</span>
               )}
-              <p>{comment.comment}</p>
+              <p>{renderComment ? renderComment(comment.comment) : comment.comment}</p>
               <span className="comment-chat-time">
                 {chatDay(comment.createdAt)} · {chatTime(comment.createdAt)}
               </span>

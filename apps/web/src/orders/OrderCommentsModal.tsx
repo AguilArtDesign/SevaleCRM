@@ -1,16 +1,100 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertDialog, Button, Modal, TextField, toast } from '@heroui/react';
+import { AlertDialog, Button, Dropdown, Label, Modal, TextField, toast } from '@heroui/react';
 import { PaperPlane, TrashBin } from '@gravity-ui/icons';
 import { hasPermission } from '@sevale/permissions';
+import { resolveShipmentTracking } from '@sevale/shared';
 import { CommentThread } from '../components/CommentThread';
 import { Textarea } from '../components/Textarea';
 import { useCommentsDeletionEnabled } from '../config/useCommentsDeletion';
 import { useCurrentUser } from '../users/useCurrentUser';
 import { ordersApi, type OrderCommentRecord } from './api';
+import { shipmentCarrierCatalog } from './shipmentCarriers';
 
 function messageFrom(error: unknown): string {
   return error instanceof Error ? error.message : 'No pudimos completar la solicitud.';
+}
+
+const SHIPMENT_GUIDE_PATTERN = /(Número de Guía\s+)([A-Za-z0-9-]+)/i;
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+type CommentToken = { start: number; end: number; node: ReactNode };
+
+/**
+ * Pinta los elementos activos dentro del texto de un comentario: las menciones (`@Nombre`) con el
+ * azul de acento y la guía como enlace cuando la transportadora tiene plantilla de rastreo
+ * (Coordinadora y FedEx). Interrapidísimo todavía no expone un parámetro en su URL, así que su guía
+ * queda como texto.
+ */
+function renderCommentContent(comment: string, userNames: string[]): ReactNode {
+  const tokens: CommentToken[] = [];
+  // Primero los nombres más largos: «Ana María» debe ganarle a «Ana» cuando ambos existen.
+  const names = [...new Set(userNames)].filter(Boolean).sort((a, b) => b.length - a.length);
+  for (const name of names) {
+    const pattern = new RegExp(`@${escapeRegExp(name)}`, 'gi');
+    let match: RegExpExecArray | null;
+    while ((match = pattern.exec(comment)) !== null) {
+      const start = match.index;
+      tokens.push({
+        start,
+        end: start + match[0].length,
+        node: (
+          <span className="comment-mention" key={`mention-${start}`}>
+            {comment.slice(start, start + match[0].length)}
+          </span>
+        ),
+      });
+    }
+  }
+  // El comentario nombra la transportadora; su plantilla decide si la guía se puede rastrear.
+  const carrier = shipmentCarrierCatalog.find((entry) =>
+    [entry.id, entry.label].some((name) =>
+      new RegExp(`por\\s+${escapeRegExp(name)}`, 'i').test(comment),
+    ),
+  );
+  if (carrier) {
+    const guide = SHIPMENT_GUIDE_PATTERN.exec(comment);
+    const label = guide?.[1];
+    const number = guide?.[2];
+    if (guide && label && number) {
+      // Solo se enlaza si la URL identifica la guía; Interrapidísimo pide el número a mano.
+      const tracking = resolveShipmentTracking(carrier.id, number);
+      if (tracking?.includesGuide) {
+        const start = guide.index + label.length;
+        tokens.push({
+          start,
+          end: start + number.length,
+          node: (
+            <a
+              className="comment-guide-link"
+              key={`guide-${start}`}
+              href={tracking.url}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {number}
+            </a>
+          ),
+        });
+      }
+    }
+  }
+  if (tokens.length === 0) return comment;
+  tokens.sort((a, b) => a.start - b.start || b.end - a.end);
+  const nodes: ReactNode[] = [];
+  let cursor = 0;
+  for (const token of tokens) {
+    // Un nombre que solapa con otro más largo ya quedó cubierto por el primero.
+    if (token.start < cursor) continue;
+    if (token.start > cursor) nodes.push(comment.slice(cursor, token.start));
+    nodes.push(token.node);
+    cursor = token.end;
+  }
+  if (cursor < comment.length) nodes.push(comment.slice(cursor));
+  return nodes;
 }
 
 /**
@@ -24,7 +108,12 @@ export function OrderCommentsModal({
   operation,
   onClose,
 }: {
-  operation: { operationId: number; operationCode: string } | null;
+  operation: {
+    operationId: number;
+    operationCode: string;
+    /** `name` de la cotización de Siigo (`C-1-906`), el identificador que ve el negocio. */
+    quotationName?: string | null;
+  } | null;
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
@@ -43,6 +132,8 @@ export function OrderCommentsModal({
   const [isDeleting, setIsDeleting] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
   const [isClearing, setIsClearing] = useState(false);
+  /** Personas elegidas con el menú de menciones; los ids acompañan al comentario. */
+  const [mentionedUsers, setMentionedUsers] = useState<Array<{ id: string; name: string }>>([]);
 
   const operationId = operation?.operationId ?? null;
   const commentsQuery = useQuery({
@@ -52,23 +143,52 @@ export function OrderCommentsModal({
   });
   const comments = commentsQuery.data?.data ?? [];
 
+  // Solo se ofrece gente activa y se excluye a quien está escribiendo: mencionarse no avisa nada.
+  const mentionableUsersQuery = useQuery({
+    queryKey: ['orders', 'mentionable-users'],
+    queryFn: ordersApi.mentionableUsers,
+    enabled: operationId !== null && canComment,
+  });
+  const mentionableUsers = (mentionableUsersQuery.data ?? []).filter(
+    (mention) => mention.id !== user?.id,
+  );
+  // El resaltado usa la lista completa: quien abre el comentario puede ser justamente la persona
+  // mencionada, y su propio nombre no debe quedar fuera del color.
+  const mentionNames = mentionableUsersQuery.data?.map(({ name }) => name) ?? [];
+
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: ['orders', 'comments', operationId] });
 
   const close = () => {
     setDraft('');
+    setMentionedUsers([]);
     setDeleteTarget(null);
     setClearOpen(false);
     onClose();
   };
 
+  const insertMention = (mention: { id: string; name: string }) => {
+    setDraft((current) => {
+      const separator = current && !/\s$/.test(current) ? ' ' : '';
+      return `${current}${separator}@${mention.name} `;
+    });
+    setMentionedUsers((current) =>
+      current.some(({ id }) => id === mention.id) ? current : [...current, mention],
+    );
+  };
+
   const submit = async () => {
     const comment = draft.trim();
     if (!comment || isSubmitting || operationId === null) return;
+    // Si la mención se borró del texto antes de enviar, no se avisa a esa persona.
+    const mentionUserIds = mentionedUsers
+      .filter(({ name }) => comment.includes(`@${name}`))
+      .map(({ id }) => id);
     setIsSubmitting(true);
     try {
-      await ordersApi.addComment(operationId, { comment });
+      await ordersApi.addComment(operationId, { comment, mentionUserIds });
       setDraft('');
+      setMentionedUsers([]);
       await refresh();
     } catch (submitError) {
       toast.danger('No pudimos guardar el comentario.', {
@@ -132,7 +252,9 @@ export function OrderCommentsModal({
               <div>
                 <Modal.Heading>Comentario</Modal.Heading>
                 <p className="order-comments-subtitle">
-                  Novedades sobre la operación {operation?.operationCode}
+                  {operation?.quotationName
+                    ? `Novedades sobre la cotización ${operation.quotationName}`
+                    : `Novedades sobre la operación ${operation?.operationCode}`}
                 </p>
               </div>
             </Modal.Header>
@@ -156,6 +278,7 @@ export function OrderCommentsModal({
                   isDeleting={isDeleting || isClearing}
                   emptyText="Todavía no hay comentarios en esta operación."
                   onDelete={setDeleteTarget}
+                  renderComment={(comment) => renderCommentContent(comment, mentionNames)}
                 />
               </div>
             </Modal.Body>
@@ -178,6 +301,31 @@ export function OrderCommentsModal({
                       }}
                     />
                   </TextField>
+                  <Dropdown>
+                    <Button
+                      variant="ghost"
+                      isIconOnly
+                      aria-label="Mencionar a alguien"
+                      isDisabled={mentionableUsers.length === 0}
+                    >
+                      @
+                    </Button>
+                    <Dropdown.Popover className="comment-mention-popover" placement="top end">
+                      <Dropdown.Menu
+                        aria-label="Mencionar a alguien"
+                        onAction={(key) => {
+                          const mention = mentionableUsers.find(({ id }) => id === String(key));
+                          if (mention) insertMention(mention);
+                        }}
+                      >
+                        {mentionableUsers.map((mention) => (
+                          <Dropdown.Item key={mention.id} id={mention.id} textValue={mention.name}>
+                            <Label>{mention.name}</Label>
+                          </Dropdown.Item>
+                        ))}
+                      </Dropdown.Menu>
+                    </Dropdown.Popover>
+                  </Dropdown>
                   <Button
                     variant="primary"
                     isIconOnly

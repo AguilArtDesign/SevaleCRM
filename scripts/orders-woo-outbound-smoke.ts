@@ -475,11 +475,11 @@ try {
   }
   const shipmentMetadata = seratusPayload?.meta_data as Array<Record<string, unknown>> | undefined;
   if (
-    shipmentMetadata?.find(({ key }) => key === '_wot_tracking_carrier')?.value !==
-      'Coordinadora' ||
-    shipmentMetadata?.find(({ key }) => key === '_wot_tracking_number')?.value !==
-      `TRACK-${runId}` ||
-    shipmentMetadata?.find(({ key }) => key === '_wot_tracking_status')?.value !== 'En tránsito'
+    shipmentMetadata?.find(({ key }) => key === 'transportadora')?.value !== 'Coordinadora' ||
+    shipmentMetadata?.find(({ key }) => key === 'numero_guia')?.value !== `TRACK-${runId}` ||
+    shipmentMetadata?.find(({ key }) => key === 'estado_envio')?.value !== 'En tránsito' ||
+    shipmentMetadata?.find(({ key }) => key === 'url_seguimiento')?.value !==
+      `https://coordinadora.com/rastreo/rastreo-de-guia/detalle-de-rastreo-de-guia?guia=TRACK-${runId}`
   ) {
     throw new Error('La sincronización del envío no utilizó la metadata real de WooCommerce.');
   }

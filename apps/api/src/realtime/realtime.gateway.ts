@@ -65,6 +65,9 @@ type ProspectEventBase = {
 };
 
 const permissionRoom = (permission: Permission) => `permission:${permission}`;
+const userRoom = (userId: string) => `user:${userId}`;
+
+type SocketAuth = { userId: string; permissions: Permission[] };
 
 function isRole(value: unknown): value is Role {
   return typeof value === 'string' && roles.some((role) => role === value);
@@ -80,7 +83,7 @@ function isRole(value: unknown): value is Role {
 export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
   @WebSocketServer()
   private server!: Server;
-  private readonly socketPermissions = new WeakMap<Socket, Permission[]>();
+  private readonly socketAuth = new WeakMap<Socket, SocketAuth>();
 
   constructor(
     private readonly authService: AuthService,
@@ -90,8 +93,8 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
   afterInit(server: Server) {
     server.use((socket, next) => {
       void this.authenticate(socket.handshake.headers).then(
-        (permissions) => {
-          this.socketPermissions.set(socket, permissions);
+        (auth) => {
+          this.socketAuth.set(socket, auth);
           next();
         },
         () => next(new Error('UNAUTHORIZED')),
@@ -100,11 +103,14 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
   }
 
   handleConnection(socket: Socket) {
-    const permissions = this.socketPermissions.get(socket) ?? [];
-    for (const permission of permissions) void socket.join(permissionRoom(permission));
+    const auth = this.socketAuth.get(socket);
+    if (!auth) return;
+    // La sala propia permite entregar avisos dirigidos (menciones) sin difundirlos a los demás.
+    void socket.join(userRoom(auth.userId));
+    for (const permission of auth.permissions) void socket.join(permissionRoom(permission));
   }
 
-  private async authenticate(headers: IncomingHttpHeaders) {
+  private async authenticate(headers: IncomingHttpHeaders): Promise<SocketAuth> {
     const session = await this.authService.getSession(headers);
     if (!session) throw new Error('UNAUTHORIZED');
     const user = await this.prisma.user.findUnique({
@@ -112,7 +118,10 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
       select: { active: true },
     });
     if (!user?.active || !isRole(session.user.role)) throw new Error('UNAUTHORIZED');
-    return [...rolePermissions[session.user.role]] as Permission[];
+    return {
+      userId: session.user.id,
+      permissions: [...rolePermissions[session.user.role]] as Permission[],
+    };
   }
 
   emitProductCreated(product: { id: number; sku: string }) {
@@ -238,12 +247,19 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
     customerId: number | null;
     orderOperationId: number | null;
     requiredPermission: string | null;
+    targetUserId?: string | null;
     createdAt: Date;
   }) {
-    const permission = permissions.find(
-      (candidate) => candidate === notification.requiredPermission,
-    );
-    const audience = permission ? this.server.to(permissionRoom(permission)) : this.server;
+    // Una mención va solo a la sala de la persona destinataria; el resto de avisos conserva la
+    // audiencia por permiso (o general).
+    const audience = notification.targetUserId
+      ? this.server.to(userRoom(notification.targetUserId))
+      : (() => {
+          const permission = permissions.find(
+            (candidate) => candidate === notification.requiredPermission,
+          );
+          return permission ? this.server.to(permissionRoom(permission)) : this.server;
+        })();
     audience.emit('notification.created', {
       notificationId: notification.id,
       type: notification.type,

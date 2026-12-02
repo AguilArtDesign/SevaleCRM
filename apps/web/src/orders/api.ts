@@ -359,6 +359,13 @@ export type OrderCommentsResponse = {
   pagination: { page: number; pageSize: number; total: number; totalPages: number };
 };
 
+/** Persona a la que se puede mencionar en un comentario. */
+export type MentionableUserRecord = {
+  id: string;
+  name: string;
+  role: 'ADMIN' | 'COMMERCIAL' | 'LOGISTICS';
+};
+
 type ApiErrorBody = { message?: string; error?: { message?: string } };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -410,6 +417,7 @@ export const ordersApi = {
         pageSize: String(pageSize),
       })}`,
     ),
+  mentionableUsers: () => request<MentionableUserRecord[]>('/api/orders/mentionable-users'),
   addComment: (operationId: number, input: CreateOrderCommentInput) =>
     request<OrderCommentRecord>(`/api/orders/${operationId}/comments`, {
       method: 'POST',

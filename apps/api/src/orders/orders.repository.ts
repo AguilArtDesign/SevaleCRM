@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { canSetShipmentStatus } from '@sevale/shared';
 import type {
   CreateOrderCommentInput,
   OrderListQuery,
@@ -9,6 +10,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import type { PreparedOperation, PreparedStoreOrder } from './orders.types.js';
 import { reopenableOrder } from './order-reopen-window.js';
 import { completableStoreOperation } from './order-completion-window.js';
+import { buildShipmentComment } from './shipment-comment.js';
 
 export const orderDetailInclude = {
   customer: true,
@@ -149,7 +151,9 @@ export type RetryOrderClaim =
 export type ShipmentUpdateResult =
   | { outcome: 'NOT_FOUND' }
   | { outcome: 'NOT_ALLOWED' }
-  | { outcome: 'UPDATED'; operation: OrderOperationDetail };
+  | { outcome: 'LOCKED' }
+  | { outcome: 'STATUS_REGRESSION' }
+  | { outcome: 'UPDATED'; operation: OrderOperationDetail; created: boolean };
 
 const shipmentSyncJobInclude = {
   shipment: {
@@ -627,6 +631,30 @@ export class OrdersRepository {
       if (!operation) return { outcome: 'NOT_FOUND' };
       if (!operation.siigoQuotation?.externalId) return { outcome: 'NOT_ALLOWED' };
 
+      // Una vez que logística asignó transportadora y guía, esos datos quedan bloqueados: el
+      // formulario solo permite cambiar estado y nota, y la API aplica la misma regla para que la
+      // restricción no dependa de la interfaz.
+      const existingShipment = await transaction.shipment.findUnique({
+        where: { operationId },
+        select: { carrier: true, trackingNumber: true, status: true },
+      });
+      if (
+        existingShipment?.carrier &&
+        existingShipment.trackingNumber &&
+        (input.carrier.trim() !== existingShipment.carrier.trim() ||
+          input.trackingNumber.trim() !== existingShipment.trackingNumber.trim())
+      ) {
+        return { outcome: 'LOCKED' };
+      }
+      // El estado no retrocede: si el envío ya está en tránsito, no puede volver a Preparando o
+      // Despachado. La regla vive en `@sevale/shared` para que la interfaz y la API coincidan.
+      if (
+        existingShipment?.status &&
+        !canSetShipmentStatus(existingShipment.status, input.status)
+      ) {
+        return { outcome: 'STATUS_REGRESSION' };
+      }
+
       const shipment = await transaction.shipment.upsert({
         where: { operationId },
         create: {
@@ -647,6 +675,15 @@ export class OrdersRepository {
           status: input.status,
           note: input.note,
           createdByUserId,
+        },
+      });
+      // La conversación del pedido también refleja el despacho. El autor no se escribe en el
+      // texto: queda en la relación con `User` y la interfaz muestra su nombre.
+      await transaction.orderOperationComment.create({
+        data: {
+          operationId,
+          userId: createdByUserId,
+          comment: buildShipmentComment(input),
         },
       });
       // Asignar el envío es una modificación de la operación, así que también firma la ficha.
@@ -680,7 +717,9 @@ export class OrdersRepository {
         where: { id: operationId },
         include: orderDetailInclude,
       });
-      return { outcome: 'UPDATED', operation: updated };
+      // La primera asignación es la que avisa al cliente; las actualizaciones posteriores no
+      // reenvían el correo.
+      return { outcome: 'UPDATED', operation: updated, created: existingShipment === null };
     });
   }
 
@@ -976,7 +1015,29 @@ export class OrdersRepository {
   findOperation(id: number) {
     return this.prisma.orderOperation.findFirst({
       where: { id, deletedAt: null },
-      select: { id: true, operationCode: true },
+      select: {
+        id: true,
+        operationCode: true,
+        // El aviso de una mención nombra la cotización, no el código interno de la operación.
+        siigoQuotation: { select: { name: true } },
+      },
+    });
+  }
+
+  /** Usuarios que se pueden mencionar en un comentario. Solo activos y sin datos sensibles. */
+  mentionableUsers() {
+    return this.prisma.user.findMany({
+      where: { active: true },
+      select: { id: true, name: true, role: true },
+      orderBy: [{ name: 'asc' }],
+    });
+  }
+
+  /** Resuelve los ids mencionados a usuarios activos; un usuario dado de baja no recibe avisos. */
+  activeUsersByIds(ids: string[]) {
+    return this.prisma.user.findMany({
+      where: { id: { in: ids }, active: true },
+      select: { id: true, name: true },
     });
   }
 

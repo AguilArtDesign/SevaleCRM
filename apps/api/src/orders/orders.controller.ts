@@ -57,6 +57,13 @@ export class OrdersController {
     );
   }
 
+  // Va antes de `:id`: si se declarara después, «mentionable-users» se tomaría como un id.
+  @Get('mentionable-users')
+  @RequirePermissions('orders.read', 'orders.comments.create')
+  mentionableUsers() {
+    return this.orders.mentionableUsers();
+  }
+
   @Get(':id')
   detail(@Param('id') id: string) {
     return this.orders.detail(parseInput(orderOperationIdSchema, id));

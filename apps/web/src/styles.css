@@ -6724,6 +6724,12 @@ select {
   min-width: 0;
 }
 
+/* Lista de personas para mencionar: nombre completo, con scroll si hay muchos usuarios. */
+.comment-mention-popover {
+  min-width: 13rem;
+  max-height: 16rem;
+}
+
 /* El alto y el desbordamiento los decide el componente según el contenido; aquí solo se impide el
    arrastre manual y se fija la altura de línea con la que se mide. */
 .comment-compose-field textarea {
@@ -7058,6 +7064,19 @@ select {
   line-height: 1.45;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* La guía de Coordinadora se puede abrir en el rastreo del transportador. */
+.comment-chat-bubble p .comment-guide-link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.12em;
+}
+
+/* La persona mencionada se distingue del resto del comentario. */
+.comment-chat-bubble p .comment-mention {
+  color: var(--accent);
+  font-weight: 600;
 }
 
 /* La hora va dentro de la burbuja, alineada a la derecha, como en un chat. */

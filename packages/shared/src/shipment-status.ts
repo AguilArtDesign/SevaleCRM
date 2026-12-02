@@ -46,3 +46,33 @@ export function resolveShipmentStatus(value: string | null | undefined): {
 export function isShipmentStatusCode(value: string): value is ShipmentStatusCode {
   return shipmentStatusCatalog.some((entry) => entry.code === value);
 }
+
+/** Posición dentro del flujo principal. Novedad y Devuelto quedan fuera de la comparación. */
+const shipmentStatusRank: Record<ShipmentStatusCode, number> = {
+  PREPARING: 0,
+  DISPATCHED: 1,
+  IN_TRANSIT: 2,
+  DELIVERED: 3,
+  ISSUE: 4,
+  RETURNED: 5,
+};
+
+function normalizedShipmentStatusCode(value: string | null | undefined): ShipmentStatusCode | null {
+  const code = value?.trim().toUpperCase();
+  return code && isShipmentStatusCode(code) ? code : null;
+}
+
+/**
+ * Si el envío puede pasar al estado indicado. El flujo principal no retrocede: un envío en tránsito
+ * no puede volver a «Despachado» o «Preparando». Una novedad o una devolución son salidas del flujo
+ * y se pueden corregir a cualquier estado, incluso a uno anterior. Un estado antiguo fuera del
+ * catálogo (texto libre) no se puede ordenar y queda permitido.
+ */
+export function canSetShipmentStatus(current: string | null | undefined, next: string): boolean {
+  const currentCode = normalizedShipmentStatusCode(current);
+  const nextCode = normalizedShipmentStatusCode(next);
+  if (!currentCode || !nextCode) return true;
+  if (currentCode === 'ISSUE' || currentCode === 'RETURNED') return true;
+  if (nextCode === 'ISSUE' || nextCode === 'RETURNED') return true;
+  return shipmentStatusRank[nextCode] >= shipmentStatusRank[currentCode];
+}

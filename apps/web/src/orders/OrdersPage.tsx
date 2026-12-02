@@ -340,6 +340,7 @@ export function OrdersPage() {
   const [commentTarget, setCommentTarget] = useState<{
     operationId: number;
     operationCode: string;
+    quotationName: string | null;
   } | null>(null);
   const [actionTarget, setActionTarget] = useState<OrderActionTarget | null>(null);
   const actionOperationId = actionTarget?.operationId ?? null;
@@ -809,6 +810,7 @@ export function OrdersPage() {
                                   setCommentTarget({
                                     operationId: order.operationId,
                                     operationCode: order.operationCode,
+                                    quotationName: order.quotation?.name ?? null,
                                   });
                                 if (key === 'siigo-quotation') {
                                   quotation.reset();

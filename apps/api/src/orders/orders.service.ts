@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { randomInt } from 'node:crypto';
@@ -19,6 +20,8 @@ import {
   orderCurrency,
   resolveCouponType,
   resolvePaymentMethod,
+  resolveShipmentStatus,
+  resolveShipmentTracking,
   resolveShippingMethod,
   splitShippingCents,
   toShippingCents,
@@ -40,6 +43,8 @@ import { completableStoreOperation } from './order-completion-window.js';
 import { formattedReopenFrom, reopenableOrder } from './order-reopen-window.js';
 import { OrderEventPublisher } from './order-event-publisher.service.js';
 import { OrderEventsService } from './order-events.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
+import { MailService } from '../auth/mail.service.js';
 
 type OperationInput = CreateOrderOperationInput;
 
@@ -187,6 +192,8 @@ function serializeOrderOperationComment(comment: OrderOperationCommentRow) {
 
 @Injectable()
 export class OrdersService {
+  private readonly logger = new Logger(OrdersService.name);
+
   constructor(
     private readonly orders: OrdersRepository,
     private readonly outbound: WooOrderOutboundService,
@@ -194,6 +201,8 @@ export class OrdersService {
     private readonly siigoQuotation: SiigoQuotationService,
     private readonly events: OrderEventPublisher,
     private readonly trail: OrderEventsService,
+    private readonly notifications: NotificationsService,
+    private readonly mail: MailService,
   ) {}
 
   async list(query: OrderListQuery) {
@@ -327,9 +336,41 @@ export class OrdersService {
   }
 
   async addComment(operationId: number, input: CreateOrderCommentInput, userId: string) {
-    await this.ensureOperation(operationId);
+    const operation = await this.ensureOperation(operationId);
     const comment = await this.orders.createComment(operationId, userId, input);
+    await this.notifyMentions(operation, comment.comment, input.mentionUserIds, userId);
     return serializeOrderOperationComment(comment);
+  }
+
+  mentionableUsers() {
+    return this.orders.mentionableUsers();
+  }
+
+  /**
+   * Avisa solo a las personas mencionadas que siguen activas y cuyo `@nombre` sigue en el texto. El
+   * autor no se avisa a sí mismo. Los ids los aporta la interfaz al seleccionar a la persona; el
+   * texto confirma que la mención no se borró antes de enviar.
+   */
+  private async notifyMentions(
+    operation: {
+      id: number;
+      operationCode: string;
+      siigoQuotation: { name: string | null } | null;
+    },
+    comment: string,
+    mentionUserIds: string[],
+    actorUserId: string,
+  ) {
+    const ids = [...new Set(mentionUserIds)].filter((id) => id !== actorUserId);
+    if (ids.length === 0) return;
+    const users = await this.orders.activeUsersByIds(ids);
+    const mentioned = users.filter(({ name }) => comment.includes(`@${name}`));
+    if (mentioned.length === 0) return;
+    await this.notifications.createOrderCommentMention({
+      operation,
+      actorUserId,
+      targetUserIds: mentioned.map(({ id }) => id),
+    });
   }
 
   /** Borrado reservado al administrador para limpiar contenido de prueba, como en Convenios. */
@@ -692,6 +733,23 @@ export class OrdersService {
         'La operación debe tener una cotización creada en Siigo para asignar información de envío.',
       );
     }
+    if (result.outcome === 'LOCKED') {
+      throw businessError(
+        ConflictException,
+        'SHIPMENT_LOCKED',
+        'La transportadora y el número de guía ya fueron asignados y no se pueden modificar.',
+      );
+    }
+    if (result.outcome === 'STATUS_REGRESSION') {
+      throw businessError(
+        ConflictException,
+        'SHIPMENT_STATUS_REGRESSION',
+        'El estado del envío no puede retroceder a uno anterior.',
+      );
+    }
+    // La primera asignación del envío es la que avisa al cliente por correo; las actualizaciones
+    // posteriores solo quedan en la operación.
+    if (result.created) await this.sendShipmentEmail(result.operation, actorId);
     const shipmentId = result.operation.shipment?.id;
     if (shipmentId) await this.shipmentSync.synchronize(shipmentId);
     const updated = await this.orders.detail(id);
@@ -699,6 +757,44 @@ export class OrdersService {
       throw businessError(NotFoundException, 'ORDER_NOT_FOUND', 'La operación no existe.');
     this.events.shipmentUpdated(updated);
     return serializeDetail(updated);
+  }
+
+  /**
+   * Envía al cliente la transportadora, la guía y el estado del envío. El segundo comentario solo se
+   * escribe si el correo salió: prometerle al equipo que el cliente fue avisado cuando el envío
+   * falló sería peor que no dejar rastro. Un fallo de correo no bloquea la guía.
+   */
+  private async sendShipmentEmail(operation: OrderOperationDetail, actorId: string) {
+    const shipment = operation.shipment;
+    if (!shipment?.carrier || !shipment.trackingNumber) return;
+    const email = operation.customer.email?.trim();
+    if (!email) {
+      this.logger.warn(
+        `La operación ${operation.operationCode} no tiene correo del cliente; no se envió el aviso de envío.`,
+      );
+      return;
+    }
+
+    const tracking = resolveShipmentTracking(shipment.carrier, shipment.trackingNumber);
+    try {
+      await this.mail.sendShipmentDetails(email, {
+        customerName: operation.customer.displayName,
+        carrier: shipment.carrier,
+        trackingNumber: shipment.trackingNumber,
+        statusLabel: resolveShipmentStatus(shipment.status).label,
+        trackingUrl: tracking?.url ?? null,
+      });
+      await this.orders.createComment(operation.id, actorId, {
+        comment: 'Se han enviado los detalles del envío al correo registrado del cliente.',
+        mentionUserIds: [],
+      });
+    } catch (error) {
+      this.logger.warn(
+        `No se pudo enviar el correo de envío de ${operation.operationCode}: ${
+          error instanceof Error ? error.message : 'error desconocido'
+        }`,
+      );
+    }
   }
 
   private async prepare(input: OperationInput): Promise<PreparedOperation> {

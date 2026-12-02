@@ -38,11 +38,14 @@ export { isForeignOrderCurrency, orderCurrencies, orderCurrency } from './order-
 export type { OrderCurrency, OrderCurrencyPriceField } from './order-currencies.js';
 
 export {
+  canSetShipmentStatus,
   isShipmentStatusCode,
   resolveShipmentStatus,
   shipmentStatusCatalog,
   shipmentStatuses,
 } from './shipment-status.js';
+export { findShipmentTrackingCarrier, resolveShipmentTracking } from './shipment-tracking.js';
+export type { ShipmentTracking } from './shipment-tracking.js';
 export type { ShipmentStatusCode } from './shipment-status.js';
 export {
   describePointsError,

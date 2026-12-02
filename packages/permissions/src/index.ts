@@ -127,14 +127,14 @@ export const rolePermissions = {
     // El panel de Puntos Colombia queda fuera del alcance del comercial mientras se certifica: no lo
     // ve, no lo consulta y no lo opera. Habilitarlo será agregar aquí `loyalty.read`.
   ],
-  // Envíos queda fuera de logística mientras el panel se estabiliza: no lo ve ni lo consulta. Sus
-  // dos permisos de escritura siguen aquí porque la guía se escribe por el endpoint de Pedidos.
+  // Logística opera el panel de Envíos: ve la cola de despacho, asigna guías y deja novedades en
+  // el pedido. No crea ni edita pedidos; la guía sigue escribiéndose por el endpoint de Pedidos.
   LOGISTICS: [
     'inventory.read',
     'orders.read',
     'orders.shipping.update',
-    // Logística ve la cola de despacho y necesita dejar novedades en el pedido.
     'orders.comments.create',
+    'shipments.read',
   ],
 } as const satisfies Record<Role, readonly Permission[]>;
 

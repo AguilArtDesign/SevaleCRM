@@ -37,6 +37,7 @@ import { formattedDate, formattedMoneyWithCode, StoreChip } from '../orders/pres
 import { OrderCommentsModal } from '../orders/OrderCommentsModal';
 import { ShipmentModal } from '../orders/ShipmentModal';
 import { ShipmentViewModal } from '../orders/ShipmentViewModal';
+import { findShipmentCarrier } from '../orders/shipmentCarriers';
 import { useCurrentUser } from '../users/useCurrentUser';
 import { shipmentsApi, type ShipmentBoardFilters, type ShipmentBoardRow } from './api';
 import { ShipmentHistoryModal } from './ShipmentHistoryModal';
@@ -82,6 +83,7 @@ export function ShipmentsPage() {
   const [commentsTarget, setCommentsTarget] = useState<{
     operationId: number;
     operationCode: string;
+    quotationName: string | null;
   } | null>(null);
 
   const shipmentsQuery = useQuery({
@@ -299,6 +301,13 @@ export function ShipmentsPage() {
                   const failedSync = row.shipment?.syncs.find(
                     ({ syncStatus }) => syncStatus === 'ERROR',
                   );
+                  const hasGuide = Boolean(row.shipment?.carrier && row.shipment?.trackingNumber);
+                  const carrier = findShipmentCarrier(row.shipment?.carrier);
+                  const shipmentActionLabel = canAssign
+                    ? hasGuide
+                      ? 'Actualizar envío'
+                      : 'Asignar envío'
+                    : 'Ver envío';
                   return (
                     <Table.Row key={row.operationId} id={row.operationId}>
                       <Table.Cell>
@@ -330,7 +339,23 @@ export function ShipmentsPage() {
                           ))}
                         </div>
                       </Table.Cell>
-                      <Table.Cell>{row.shipment?.carrier || '—'}</Table.Cell>
+                      <Table.Cell>
+                        {row.shipment?.carrier ? (
+                          <span className="shipment-carrier-value">
+                            {carrier && (
+                              <img
+                                className="shipment-carrier-favicon"
+                                src={carrier.favicon}
+                                alt=""
+                                aria-hidden="true"
+                              />
+                            )}
+                            {carrier?.label ?? row.shipment.carrier}
+                          </span>
+                        ) : (
+                          <span>—</span>
+                        )}
+                      </Table.Cell>
                       <Table.Cell>
                         {row.shipment?.trackingNumber ? (
                           <strong className="order-code">{row.shipment.trackingNumber}</strong>
@@ -383,6 +408,7 @@ export function ShipmentsPage() {
                                     setCommentsTarget({
                                       operationId: row.operationId,
                                       operationCode: row.operationCode,
+                                      quotationName: row.quotation?.name ?? null,
                                     });
                                   if (key === 'history')
                                     setTarget({ kind: 'history', operationId: row.operationId });
@@ -390,12 +416,9 @@ export function ShipmentsPage() {
                                 }}
                               >
                                 <Dropdown.Section>
-                                  <Dropdown.Item
-                                    id="shipment"
-                                    textValue={canAssign ? 'Asignar envío' : 'Ver envío'}
-                                  >
+                                  <Dropdown.Item id="shipment" textValue={shipmentActionLabel}>
                                     <Trolley className="size-4 shrink-0 text-muted" />
-                                    <Label>{canAssign ? 'Asignar envío' : 'Ver envío'}</Label>
+                                    <Label>{shipmentActionLabel}</Label>
                                   </Dropdown.Item>
                                   <Dropdown.Item id="comments" textValue="Comentarios">
                                     <Comment className="size-4 shrink-0 text-muted" />
@@ -406,9 +429,9 @@ export function ShipmentsPage() {
                                   <>
                                     <Separator />
                                     <Dropdown.Section>
-                                      <Dropdown.Item id="history" textValue="Novedades del envío">
+                                      <Dropdown.Item id="history" textValue="Novedades">
                                         <Clock className="size-4 shrink-0 text-muted" />
-                                        <Label>Novedades del envío</Label>
+                                        <Label>Novedades</Label>
                                       </Dropdown.Item>
                                     </Dropdown.Section>
                                   </>

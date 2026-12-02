@@ -1176,7 +1176,7 @@ try {
     body: JSON.stringify({
       carrier: 'Transportadora Smoke',
       trackingNumber: `TRACK-${runId}`,
-      status: 'Preparando envío',
+      status: 'PREPARING',
       note: 'Guía asignada por logística.',
     }),
   });
@@ -1197,6 +1197,31 @@ try {
   ) {
     throw new Error('El envío local no guardó guía, autor, historial o estado por tienda.');
   }
+  const shipmentCommentsResponse = await api(`/api/orders/${completed.id}/comments`, adminCookie);
+  expectStatus(shipmentCommentsResponse, 200, 'Comentarios tras asignar el envío');
+  const shipmentComments = (await shipmentCommentsResponse.json()) as {
+    data: Array<{ comment: string; author: { name: string } | null }>;
+  };
+  const shipmentComment = shipmentComments.data.find(({ comment }) =>
+    comment.includes(`TRACK-${runId}`),
+  );
+  if (
+    !shipmentComment ||
+    shipmentComment.author?.name !== 'Orders Smoke LOGISTICS' ||
+    !shipmentComment.comment.includes('Transportadora Smoke') ||
+    !shipmentComment.comment.includes('Número de Guía') ||
+    !shipmentComment.comment.includes('Guía asignada por logística.') ||
+    shipmentComment.comment.includes('Nota:')
+  ) {
+    throw new Error('La asignación del envío no dejó el comentario esperado con su autor.');
+  }
+  // Con la primera guía también sale el correo al cliente; la conversación deja constancia.
+  const emailComment = shipmentComments.data.find(({ comment }) =>
+    comment.includes('Se han enviado los detalles del envío al correo registrado del cliente.'),
+  );
+  if (!emailComment || emailComment.author?.name !== 'Orders Smoke LOGISTICS') {
+    throw new Error('La asignación del envío no dejó el aviso de correo al cliente.');
+  }
   const shipmentUpdateResponse = await api(
     `/api/orders/${completed.id}/shipment`,
     commercialCookie,
@@ -1205,7 +1230,7 @@ try {
       body: JSON.stringify({
         carrier: 'Transportadora Smoke',
         trackingNumber: `TRACK-${runId}`,
-        status: 'En tránsito',
+        status: 'IN_TRANSIT',
         note: 'Paquete entregado a la transportadora.',
       }),
     },
@@ -1215,10 +1240,128 @@ try {
     shipment: { status: string; events: Array<{ status: string }> };
   };
   if (
-    shipmentUpdated.shipment.status !== 'En tránsito' ||
+    shipmentUpdated.shipment.status !== 'IN_TRANSIT' ||
     shipmentUpdated.shipment.events.length !== 2
   ) {
     throw new Error('La actualización logística no conservó el historial del envío.');
+  }
+  const transitCommentsResponse = await api(`/api/orders/${completed.id}/comments`, adminCookie);
+  expectStatus(transitCommentsResponse, 200, 'Comentarios tras actualizar el envío');
+  const transitComments = (await transitCommentsResponse.json()) as {
+    data: Array<{ comment: string }>;
+  };
+  const transitComment = transitComments.data.find(({ comment }) =>
+    comment.includes('El pedido está en tránsito.'),
+  );
+  if (
+    !transitComment ||
+    transitComment.comment.includes('Transportadora Smoke') ||
+    transitComment.comment.includes('Número de Guía') ||
+    !transitComment.comment.includes('Paquete entregado a la transportadora.') ||
+    transitComment.comment.includes('Nota:')
+  ) {
+    throw new Error(
+      'La novedad de tránsito repitió la guía o la transportadora, o perdió la nota.',
+    );
+  }
+  // El correo de despacho es solo el de la primera asignación: actualizar el estado no lo repite.
+  if (
+    transitComments.data.filter(({ comment }) =>
+      comment.includes('Se han enviado los detalles del envío al correo registrado del cliente.'),
+    ).length !== 1
+  ) {
+    throw new Error('La actualización del envío reenvió el correo de despacho al cliente.');
+  }
+  const lockedShipmentResponse = await api(
+    `/api/orders/${completed.id}/shipment`,
+    logisticsCookie,
+    {
+      method: 'PUT',
+      body: JSON.stringify({
+        carrier: 'Otra transportadora',
+        trackingNumber: `OTRO-${runId}`,
+        status: 'DELIVERED',
+        note: null,
+      }),
+    },
+  );
+  expectStatus(lockedShipmentResponse, 409, 'Bloqueo de transportadora y guía');
+  const lockedShipment = (await lockedShipmentResponse.json()) as {
+    error?: { code?: string };
+  };
+  if (lockedShipment.error?.code !== 'SHIPMENT_LOCKED') {
+    throw new Error('El envío permitió cambiar la transportadora o la guía ya asignadas.');
+  }
+  const regressionResponse = await api(`/api/orders/${completed.id}/shipment`, logisticsCookie, {
+    method: 'PUT',
+    body: JSON.stringify({
+      carrier: 'Transportadora Smoke',
+      trackingNumber: `TRACK-${runId}`,
+      status: 'PREPARING',
+      note: null,
+    }),
+  });
+  expectStatus(regressionResponse, 409, 'Bloqueo de retroceso de estado');
+  const regression = (await regressionResponse.json()) as {
+    error?: { code?: string };
+  };
+  if (regression.error?.code !== 'SHIPMENT_STATUS_REGRESSION') {
+    throw new Error('El envío permitió retroceder a un estado anterior.');
+  }
+  const logisticsUser = await prisma.user.findUniqueOrThrow({
+    where: { email: `orders-logistics-${runId}@example.invalid` },
+    select: { id: true },
+  });
+  const mentionCommentResponse = await api(`/api/orders/${completed.id}/comments`, adminCookie, {
+    method: 'POST',
+    body: JSON.stringify({
+      comment: 'Hola @Orders Smoke LOGISTICS, revisa la novedad.',
+      mentionUserIds: [logisticsUser.id],
+    }),
+  });
+  expectStatus(mentionCommentResponse, 201, 'Comentario con mención');
+  const logisticsNotificationsResponse = await api(
+    '/api/notifications?status=all&page=1&pageSize=50',
+    logisticsCookie,
+  );
+  expectStatus(logisticsNotificationsResponse, 200, 'Notificaciones de la mención');
+  const logisticsNotifications = (await logisticsNotificationsResponse.json()) as {
+    data: Array<{
+      type: string;
+      message: string;
+      orderOperationId: number | null;
+      actor: { name: string } | null;
+    }>;
+  };
+  const mentionNotification = logisticsNotifications.data.find(
+    (notification) =>
+      notification.type === 'ORDER_COMMENT_MENTION' &&
+      notification.orderOperationId === completed.id,
+  );
+  if (
+    !mentionNotification ||
+    !mentionNotification.message.includes('Orders Smoke ADMIN') ||
+    !mentionNotification.message.includes('Cotización C-1-999') ||
+    mentionNotification.actor?.name !== 'Orders Smoke ADMIN'
+  ) {
+    throw new Error('La mención no dejó el aviso esperado para la persona mencionada.');
+  }
+  const commercialNotificationsResponse = await api(
+    '/api/notifications?status=all&page=1&pageSize=50',
+    commercialCookie,
+  );
+  expectStatus(commercialNotificationsResponse, 200, 'Notificaciones del comercial');
+  const commercialNotifications = (await commercialNotificationsResponse.json()) as {
+    data: Array<{ type: string; orderOperationId: number | null }>;
+  };
+  if (
+    commercialNotifications.data.some(
+      (notification) =>
+        notification.type === 'ORDER_COMMENT_MENTION' &&
+        notification.orderOperationId === completed.id,
+    )
+  ) {
+    throw new Error('La mención se filtró a una persona que no fue mencionada.');
   }
   expectStatus(
     await api(`/api/customers/${customer.id}`, adminCookie, { method: 'DELETE' }),

@@ -1,12 +1,24 @@
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import nodemailer, { type Transporter } from 'nodemailer';
+import { buildShipmentEmail, type ShipmentEmailDetails } from './shipment-email.js';
 
 const DEVELOPMENT_OTP_PATH = fileURLToPath(
   new URL('../../../../.tmp/latest-otp.txt', import.meta.url),
 );
+const DEVELOPMENT_EMAIL_PATH = fileURLToPath(
+  new URL('../../../../.tmp/latest-shipment-email.html', import.meta.url),
+);
+const DEVELOPMENT_EMAIL_HEADER_PATH = fileURLToPath(
+  new URL('../../../../.tmp/latest-shipment-email-header.png', import.meta.url),
+);
+// La imagen no se sube a Git. En desarrollo se toma de la carpeta local de instrucciones; en
+// producción se indica la ruta con esta variable de entorno.
+const SHIPMENT_EMAIL_HEADER_PATH =
+  process.env.SHIPMENT_EMAIL_HEADER_PATH ||
+  fileURLToPath(new URL('../../../../Instruccion no subir a GIT/MailEnvios.png', import.meta.url));
 
 @Injectable()
 export class MailService {
@@ -71,5 +83,56 @@ export class MailService {
       disableFileAccess: true,
       disableUrlAccess: true,
     });
+  }
+
+  /**
+   * Avisa al cliente que su pedido ya tiene guía. En desarrollo, sin SMTP, guarda la vista previa en
+   * `.tmp/latest-shipment-email.html`; en producción, adjunta el encabezado como imagen incrustada
+   * (`cid:`) para que se vea en el cliente de correo.
+   */
+  async sendShipmentDetails(to: string, details: ShipmentEmailDetails): Promise<void> {
+    const header = await this.readShipmentHeader();
+
+    if (!this.transporter || !this.from) {
+      if (process.env.NODE_ENV !== 'production') {
+        await mkdir(dirname(DEVELOPMENT_EMAIL_PATH), { recursive: true });
+        if (header) await writeFile(DEVELOPMENT_EMAIL_HEADER_PATH, header);
+        const preview = buildShipmentEmail(
+          details,
+          header ? 'latest-shipment-email-header.png' : null,
+        );
+        await writeFile(DEVELOPMENT_EMAIL_PATH, preview.html, {
+          encoding: 'utf8',
+          mode: 0o600,
+        });
+        this.logger.warn(
+          '[SOLO DESARROLLO] Correo de envío guardado en .tmp/latest-shipment-email.html',
+        );
+        return;
+      }
+      throw new ServiceUnavailableException('El servicio de correo no está configurado.');
+    }
+
+    const email = buildShipmentEmail(details, header ? 'cid:shipment-email-header' : null);
+    await this.transporter.sendMail({
+      from: this.from,
+      to,
+      subject: email.subject,
+      html: email.html,
+      text: email.text,
+      attachments: header
+        ? [{ filename: 'MailEnvios.png', content: header, cid: 'shipment-email-header' }]
+        : [],
+      disableFileAccess: true,
+      disableUrlAccess: true,
+    });
+  }
+
+  private async readShipmentHeader(): Promise<Buffer | null> {
+    try {
+      return await readFile(SHIPMENT_EMAIL_HEADER_PATH);
+    } catch {
+      return null;
+    }
   }
 }

@@ -7,9 +7,23 @@ import { PrismaService } from '../database/prisma.service.js';
 export class NotificationsRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  private visibleTo(requiredPermissions: readonly string[]): Prisma.NotificationWhereInput {
+  private visibleTo(
+    userId: string,
+    requiredPermissions: readonly string[],
+  ): Prisma.NotificationWhereInput {
     return {
-      OR: [{ requiredPermission: null }, { requiredPermission: { in: [...requiredPermissions] } }],
+      OR: [
+        // Una mención solo la ve la persona destinataria, aunque su rol no tenga el permiso del
+        // área. Los avisos generales siguen visibles por permiso.
+        { targetUserId: userId },
+        {
+          targetUserId: null,
+          OR: [
+            { requiredPermission: null },
+            { requiredPermission: { in: [...requiredPermissions] } },
+          ],
+        },
+      ],
     };
   }
 
@@ -21,7 +35,7 @@ export class NotificationsRepository {
           ? { reads: { some: { userId } } }
           : {};
     const where: Prisma.NotificationWhereInput = {
-      AND: [this.visibleTo(requiredPermissions), statusFilter],
+      AND: [this.visibleTo(userId, requiredPermissions), statusFilter],
     };
 
     return this.prisma.$transaction([
@@ -62,21 +76,22 @@ export class NotificationsRepository {
               },
             },
           },
+          actorUser: { select: { id: true, name: true, email: true } },
           reads: { where: { userId }, select: { readAt: true } },
         },
       }),
       this.prisma.notification.count({ where }),
       this.prisma.notification.count({
         where: {
-          AND: [this.visibleTo(requiredPermissions), { reads: { none: { userId } } }],
+          AND: [this.visibleTo(userId, requiredPermissions), { reads: { none: { userId } } }],
         },
       }),
     ]);
   }
 
-  findById(id: number, requiredPermissions: readonly string[]) {
+  findById(id: number, userId: string, requiredPermissions: readonly string[]) {
     return this.prisma.notification.findFirst({
-      where: { id, ...this.visibleTo(requiredPermissions) },
+      where: { id, ...this.visibleTo(userId, requiredPermissions) },
       select: { id: true },
     });
   }
@@ -100,7 +115,7 @@ export class NotificationsRepository {
   async markAllRead(userId: string, requiredPermissions: readonly string[]) {
     const unread = await this.prisma.notification.findMany({
       where: {
-        AND: [this.visibleTo(requiredPermissions), { reads: { none: { userId } } }],
+        AND: [this.visibleTo(userId, requiredPermissions), { reads: { none: { userId } } }],
       },
       select: { id: true },
     });

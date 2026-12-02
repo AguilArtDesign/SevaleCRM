@@ -170,6 +170,8 @@ model User {
   sessions                    Session[]
   accounts                    Account[]
   notificationReads           NotificationRead[]
+  notificationsTargeted       Notification[]          @relation("NotificationTarget")
+  notificationsActed          Notification[]          @relation("NotificationActor")
   productSyncJobs             ProductSyncJob[]
   productRefreshJobs          ProductRefreshJob[]
   orderOperations             OrderOperation[]        @relation("OrderOperationCreatedBy")
@@ -529,16 +531,26 @@ model Notification {
   customerId         Int?               @map("customer_id")
   orderOperationId   Int?               @map("order_operation_id")
   requiredPermission String?            @map("required_permission") @db.VarChar(100)
+  /// Aviso dirigido a una persona (una mención en un comentario). Si está lleno, solo esa persona
+  /// lo ve; `requiredPermission` queda nulo para que no lo reciba el resto de la audiencia.
+  targetUserId       String?            @map("target_user_id") @db.VarChar(36)
+  /// Quién produjo la acción del aviso cuando no es el autor del pedido o del cliente, como una
+  /// mención en un comentario. La lista lo usa para el avatar.
+  actorUserId        String?            @map("actor_user_id") @db.VarChar(36)
   createdAt          DateTime           @default(now()) @map("created_at")
   product            Product?           @relation(fields: [productId], references: [id], onDelete: SetNull)
   customer           Customer?          @relation(fields: [customerId], references: [id], onDelete: SetNull)
   orderOperation     OrderOperation?    @relation(fields: [orderOperationId], references: [id], onDelete: SetNull)
+  targetUser         User?              @relation("NotificationTarget", fields: [targetUserId], references: [id], onDelete: Cascade)
+  actorUser          User?              @relation("NotificationActor", fields: [actorUserId], references: [id], onDelete: SetNull)
   reads              NotificationRead[]
 
   @@index([productId])
   @@index([customerId])
   @@index([orderOperationId])
   @@index([requiredPermission])
+  @@index([targetUserId])
+  @@index([actorUserId])
   @@index([createdAt])
   @@map("notifications")
 }

@@ -18,10 +18,13 @@ type NotificationActor = { id: string; name: string; email: string };
  * pintaba el avatar con el color de otra persona.
  */
 function notificationActor(notification: {
+  actorUser: NotificationActor | null;
   orderOperationId: number | null;
   customer: { createdBy: NotificationActor | null } | null;
   orderOperation: { createdBy: NotificationActor | null } | null;
 }): NotificationActor | null {
+  // Una mención la firma quien escribió el comentario, no el autor del pedido.
+  if (notification.actorUser) return notification.actorUser;
   return notification.orderOperationId
     ? (notification.orderOperation?.createdBy ?? null)
     : (notification.customer?.createdBy ?? null);
@@ -68,7 +71,7 @@ export class NotificationsService {
   }
 
   async markRead(notificationId: number, userId: string, role: unknown) {
-    if (!(await this.repository.findById(notificationId, permissionsFor(role)))) {
+    if (!(await this.repository.findById(notificationId, userId, permissionsFor(role)))) {
       throw new NotFoundException({
         success: false,
         error: { code: 'NOTIFICATION_NOT_FOUND', message: 'La notificación no existe.' },
@@ -148,6 +151,39 @@ export class NotificationsService {
     });
   }
 
+  /**
+   * Aviso dirigido a una persona mencionada en un comentario. No lleva `requiredPermission`: solo
+   * el destinatario lo ve, aunque su rol no tenga acceso general al área.
+   */
+  async createOrderCommentMention(input: {
+    operation: {
+      id: number;
+      operationCode: string;
+      siigoQuotation: { name: string | null } | null;
+    };
+    actorUserId: string;
+    targetUserIds: string[];
+  }) {
+    if (input.targetUserIds.length === 0) return [];
+    const actor = await this.actorName(input.actorUserId);
+    const reference = input.operation.siigoQuotation?.name
+      ? `la Cotización ${input.operation.siigoQuotation.name}`
+      : `la operación ${input.operation.operationCode}`;
+
+    return Promise.all(
+      input.targetUserIds.map((targetUserId) =>
+        this.create({
+          type: 'ORDER_COMMENT_MENTION',
+          title: 'Te mencionaron en un comentario',
+          message: `${actor} te ha dejado un comentario en ${reference}`,
+          orderOperationId: input.operation.id,
+          targetUserId,
+          actorUserId: input.actorUserId,
+        }),
+      ),
+    );
+  }
+
   /** Quién hizo la acción. Sin usuario —lo hizo una integración— el aviso lo atribuye al sistema. */
   private async actorName(userId: string | null): Promise<string> {
     if (!userId) return 'Sistema';
@@ -163,6 +199,8 @@ export class NotificationsService {
     customerId?: number;
     orderOperationId?: number;
     requiredPermission?: string;
+    targetUserId?: string;
+    actorUserId?: string;
   }) {
     const notification = await this.repository.create(data);
     this.realtime.emitNotificationCreated(notification);

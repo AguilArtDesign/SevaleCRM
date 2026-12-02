@@ -33,6 +33,11 @@ const users = [
     email: `realtime-inactive-${randomUUID()}@example.invalid`,
     name: 'Realtime Inactive',
   },
+  {
+    id: randomUUID(),
+    email: `realtime-other-${randomUUID()}@example.invalid`,
+    name: 'Realtime Other',
+  },
 ] as const;
 const sockets: Socket[] = [];
 
@@ -140,6 +145,7 @@ try {
 
   const activeCookie = await login(users[0].email);
   const inactiveCookie = await login(users[1].email);
+  const otherCookie = await login(users[2].email);
   await prisma.user.update({ where: { id: users[1].id }, data: { active: false } });
 
   await expectRejected(socketClient(), 'Socket anónimo');
@@ -147,6 +153,8 @@ try {
 
   const socket = socketClient(activeCookie);
   await expectConnected(socket);
+  const otherSocket = socketClient(otherCookie);
+  await expectConnected(otherSocket);
 
   const createdPromise = waitFor<{ productId: number; sku: string }>(socket, 'product.created');
   realtime.emitProductCreated({ id: 501, sku: 'SOCKET-501' });
@@ -326,6 +334,33 @@ try {
     notification.orderOperationId !== 901
   ) {
     throw new Error('notification.created no devolvió el payload esperado.');
+  }
+
+  // Un aviso dirigido (una mención) solo debe llegar a la sala de su destinatario.
+  const otherNotificationIds: number[] = [];
+  otherSocket.on('notification.created', (payload: { notificationId: number }) => {
+    otherNotificationIds.push(payload.notificationId);
+  });
+  const targetedPromise = waitFor<{ notificationId: number }>(socket, 'notification.created');
+  realtime.emitNotificationCreated({
+    id: 802,
+    type: 'TEST_NOTIFICATION',
+    title: 'Aviso dirigido',
+    message: 'Solo para la persona mencionada',
+    productId: null,
+    customerId: null,
+    orderOperationId: null,
+    requiredPermission: null,
+    targetUserId: users[0].id,
+    createdAt: new Date(),
+  });
+  const targeted = await targetedPromise;
+  // Margen para que un eventual aviso filtrado llegue al otro socket antes de comprobarlo.
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  if (targeted.notificationId !== 802 || otherNotificationIds.includes(802)) {
+    throw new Error(
+      `El aviso dirigido no llegó solo a su destinatario (recibido=${targeted.notificationId}, otros=${otherNotificationIds.join(',')}).`,
+    );
   }
 
   process.stdout.write(

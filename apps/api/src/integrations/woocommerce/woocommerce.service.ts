@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { parseBogotaDateTime } from '@sevale/shared';
+import { parseBogotaDateTime, resolveShipmentTracking } from '@sevale/shared';
 import type { Store } from '../../generated/prisma/client.js';
 import {
   integrationDelete,
@@ -405,10 +405,14 @@ export class WooCommerceService {
     const config = wooCommerceConfiguration(store);
     const normalizedOrderId = identifier(orderId);
     if (!normalizedOrderId) throw invalidIntegrationResponse(config.label);
+    // Metadatos que consume la tienda. La URL de rastreo se arma con la guía cuando la
+    // transportadora lo permite; Interrapidísimo solo publica su página de consulta.
+    const tracking = resolveShipmentTracking(shipment.carrier, shipment.trackingNumber);
     const metadata = [
-      { key: '_wot_tracking_carrier', value: shipment.carrier },
-      { key: '_wot_tracking_number', value: shipment.trackingNumber },
-      { key: '_wot_tracking_status', value: shipment.status },
+      { key: 'transportadora', value: shipment.carrier },
+      { key: 'numero_guia', value: shipment.trackingNumber },
+      { key: 'estado_envio', value: shipment.status },
+      ...(tracking ? [{ key: 'url_seguimiento', value: tracking.url }] : []),
     ];
     const response = await integrationPut(
       integrationUrl(config.apiUrl, `orders/${normalizedOrderId}`),

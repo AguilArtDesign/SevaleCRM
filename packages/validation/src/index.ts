@@ -460,6 +460,11 @@ export const createOrderCommentSchema = z.object({
     .trim()
     .min(1, 'Escribe un comentario.')
     .max(5_000, 'El comentario no puede superar los 5000 caracteres.'),
+  /** Personas mencionadas con @; la interfaz las resuelve al seleccionarlas de la lista. */
+  mentionUserIds: z
+    .array(userIdSchema)
+    .max(20, 'No puedes mencionar a más de 20 personas.')
+    .default([]),
 });
 
 export const customerSiigoLookupSchema = z.object({
