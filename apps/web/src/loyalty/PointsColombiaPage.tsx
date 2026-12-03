@@ -98,8 +98,8 @@ function otpCountdown(seconds: number): string {
 }
 
 /**
- * Panel de Puntos Colombia. Mientras el proveedor certifica, el módulo es exclusivo del
- * administrador: el permiso del backend y la bandera `PCO_ADMIN_ONLY` lo cierran para los demás.
+ * Panel de Puntos Colombia. Lo operan ADMIN y COMMERCIAL; revocar, eliminar, conciliar y las
+ * facturas UAT se ocultan por permiso. `PCO_ADMIN_ONLY` sigue pudiendo cerrarlo en el backend.
  */
 export function PointsColombiaPage() {
   const queryClient = useQueryClient();

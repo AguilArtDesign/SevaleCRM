@@ -40,9 +40,8 @@ function parseInput<T>(schema: ZodType<T>, input: unknown): T {
 }
 
 /**
- * Panel de Puntos Colombia. Mientras se certifica, solo el administrador puede operarlo: el permiso
- * `loyalty.accrue` lo tienen únicamente los administradores, así que ocultar el menú no es la única
- * barrera. La bandera `PCO_ADMIN_ONLY` permite cerrarlo del todo sin desplegar código.
+ * Panel de Puntos Colombia. `loyalty.read` da acceso; ADMIN y COMMERCIAL lo tienen. La bandera
+ * `PCO_ADMIN_ONLY` permite cerrarlo a los no administradores sin desplegar código.
  */
 @Controller('points-colombia')
 @RequirePermissions('loyalty.read')

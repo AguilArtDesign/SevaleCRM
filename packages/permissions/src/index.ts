@@ -61,9 +61,8 @@ export const permissions = [
   'prospects.import',
   'tags.manage',
   'loyalty.read',
-  // Operar el panel de Puntos Colombia: buscar facturas, consultar cuentas y acumular. Solo el
-  // administrador mientras se certifica con el proveedor; habilitar comerciales será un cambio de
-  // esta lista, sin tocar las reglas de propiedad por seller.
+  // Operar el panel de Puntos Colombia: buscar facturas, consultar cuentas, acumular, redimir y
+  // hacer pagos mixtos. ADMIN y COMMERCIAL lo tienen; las acciones destructivas van aparte.
   'loyalty.accrue',
   // Anular puntos ya acreditados es destructivo y no reversible desde el CRM: se separa de acumular
   // para poder cerrarlo sin cerrar el resto del panel cuando se habiliten los comerciales.
@@ -124,8 +123,12 @@ export const rolePermissions = {
     'prospects.create',
     'prospects.update',
     'prospects.convert',
-    // El panel de Puntos Colombia queda fuera del alcance del comercial mientras se certifica: no lo
-    // ve, no lo consulta y no lo opera. Habilitarlo será agregar aquí `loyalty.read`.
+    // Puntos Colombia: el comercial ve el panel, acumula, redime y hace pagos mixtos sobre sus
+    // propias facturas. Revocar, eliminar, conciliar y las facturas UAT siguen siendo exclusivos de
+    // la administración.
+    'loyalty.read',
+    'loyalty.accrue',
+    'loyalty.redeem',
   ],
   // Logística opera el panel de Envíos: ve la cola de despacho, asigna guías y deja novedades en
   // el pedido. No crea ni edita pedidos; la guía sigue escribiéndose por el endpoint de Pedidos.

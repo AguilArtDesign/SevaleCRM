@@ -523,7 +523,7 @@ El panel de Envíos es la cola de despacho: muestra las operaciones que ya tiene
 
 ## Puntos Colombia
 
-El panel de Puntos Colombia permite buscar una factura de Siigo por su número, registrarla en el CRM y acumular los puntos del cliente en el programa. Mientras el proveedor certifica, el módulo es exclusivo de `ADMIN`: lo cierran el permiso `loyalty.accrue`, la bandera `PCO_ADMIN_ONLY` y la propia pantalla.
+El panel de Puntos Colombia permite buscar una factura de Siigo por su número, registrarla en el CRM y acumular los puntos del cliente en el programa. `ADMIN` siempre lo ve y lo opera. `COMMERCIAL` también lo ve y opera con `loyalty.read`, `loyalty.accrue` y `loyalty.redeem`: acumula, redime y hace pagos mixtos sobre sus propias facturas. Revocar, eliminar, conciliar y las facturas UAT quedan reservados a la administración. La bandera `PCO_ADMIN_ONLY` sigue siendo el interruptor del backend: con `true` cierra el panel a los no administradores aunque tengan los permisos.
 
 La tabla mezcla acumulaciones, redenciones y pagos mixtos y se ordena por **cuándo se creó la fila**, de la más reciente a la más antigua. Así, una factura registrada hoy aparece arriba aunque su fecha de factura sea de otro día.
 
@@ -562,7 +562,7 @@ PCO_MIXED_POINTS_MODE=SEND
 PCO_MIXED_PAYMENT_METHOD_CODE=UN
 ```
 
-`PCO_CLIENT_ID` y `PCO_CLIENT_SECRET` son secretos y viven solo en el servidor. La tokenización envía el secreto en la URL, así que `integration-http` la registra como confidencial: guarda el origen y la ruta en `integration_logs`, nunca la cadena de consulta ni el cuerpo de la respuesta, que contiene el token. `PCO_REMOTE_IPV4` es informativo. `PCO_ADMIN_ONLY` y `PCO_UAT_ENABLED` ausentes equivalen a `true`. `PCO_MIXED_POINTS_MODE` y `PCO_MIXED_PAYMENT_METHOD_CODE` permiten ajustar el pago mixto sin desplegar código; `SEND` y `UN` se validaron en UAT el 2026-11-23 y `ZERO` sigue pendiente (ver más abajo).
+`PCO_CLIENT_ID` y `PCO_CLIENT_SECRET` son secretos y viven solo en el servidor. La tokenización envía el secreto en la URL, así que `integration-http` la registra como confidencial: guarda el origen y la ruta en `integration_logs`, nunca la cadena de consulta ni el cuerpo de la respuesta, que contiene el token. `PCO_REMOTE_IPV4` es informativo. `PCO_ADMIN_ONLY` cierra el panel a los no administradores aunque tengan los permisos; ausente equivale a `true`. `PCO_UAT_ENABLED` controla las facturas de prueba y también equivale a `true` cuando falta. `PCO_MIXED_POINTS_MODE` y `PCO_MIXED_PAYMENT_METHOD_CODE` permiten ajustar el pago mixto sin desplegar código; `SEND` y `UN` se validaron en UAT el 2026-11-23 y `ZERO` sigue pendiente (ver más abajo).
 
 ### Facturas de prueba
 

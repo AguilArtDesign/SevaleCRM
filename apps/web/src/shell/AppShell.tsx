@@ -188,8 +188,8 @@ export function AppShell() {
           // Logo de marca servido desde `public/img`: no es un ícono de la librería y sus colores
           // son los de la marca, así que no se recolorea con el tema.
           icon: <img className="sidebar-brand-icon" src="/img/puntos-colombia.svg" alt="" />,
-          // El panel se opera; `loyalty.read` solo dejaba verlo. Mientras se certifica con el
-          // proveedor, operarlo es exclusivo del administrador.
+          // El panel se opera con `loyalty.accrue`: lo tienen ADMIN y COMMERCIAL. La bandera
+          // `PCO_ADMIN_ONLY` sigue pudiendo cerrarlo en el backend sin desplegar.
           when: can('loyalty.accrue'),
         },
       ],

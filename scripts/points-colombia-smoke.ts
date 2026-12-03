@@ -18,6 +18,7 @@ import {
   pointsDocumentTypeSchema,
 } from '@sevale/validation';
 import { describePointsError, pointsErrorCatalogSize } from '@sevale/shared';
+import { rolePermissions } from '../packages/permissions/src/index.js';
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -52,6 +53,28 @@ async function body(request: IncomingMessage): Promise<Record<string, unknown>> 
     request.on('error', reject);
   });
 }
+
+// El comercial opera el panel —acumular, redimir y pago mixto—, pero las acciones destructivas y
+// las facturas de prueba siguen siendo de la administración.
+const commercialPermissions = rolePermissions.COMMERCIAL as readonly string[];
+assert(
+  ['loyalty.read', 'loyalty.accrue', 'loyalty.redeem'].every((permission) =>
+    commercialPermissions.includes(permission),
+  ),
+  'El comercial no tiene los permisos para ver, acumular y redimir Puntos Colombia.',
+);
+assert(
+  ['loyalty.revoke', 'loyalty.delete', 'loyalty.reconcile', 'loyalty.uat'].every(
+    (permission) => !commercialPermissions.includes(permission),
+  ),
+  'El comercial no debe revocar, eliminar, conciliar ni crear facturas UAT de Puntos Colombia.',
+);
+assert(
+  (rolePermissions.LOGISTICS as readonly string[]).every(
+    (permission) => !permission.startsWith('loyalty.'),
+  ),
+  'Logística no debe tener permisos de Puntos Colombia.',
+);
 
 // --- Proveedor simulado ------------------------------------------------------------------------
 

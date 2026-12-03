@@ -39,8 +39,9 @@ export function puntosColombiaHeaders(config: PuntosColombiaConfig, token: strin
 }
 
 /**
- * Mientras no haya autorización explícita, el panel solo lo ve y lo opera el administrador. El
- * permiso del rol ya lo exige el panel; esta bandera permite cerrarlo del todo sin desplegar código.
+ * Interruptor de administración del panel. Con `false`, los usuarios no administradores con los
+ * permisos del panel pueden operarlo; con `true` (o ausente), solo ADMIN. Permite cerrarlo sin
+ * desplegar código.
  */
 export function puntosColombiaAdminOnly(): boolean {
   const value = process.env.PCO_ADMIN_ONLY?.trim().toLowerCase();
