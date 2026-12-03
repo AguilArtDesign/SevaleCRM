@@ -118,8 +118,9 @@ export class ShipmentsRepository {
   }
 
   /**
-   * Agrega una novedad al envío. Devuelve `null` si la operación todavía no tiene envío: sin guía
-   * asignada no hay dónde colgar el comentario, y crearlo aquí inventaría un envío vacío.
+   * Agrega una novedad al envío. Devuelve `null` si la operación todavía no tiene envío: sin un
+   * envío creado no hay dónde colgar el comentario, y crearlo aquí inventaría uno vacío. Un envío
+   * en «Preparando» ya existe y admite novedades aunque todavía no tenga guía.
    */
   addNote(operationId: number, note: string, createdByUserId: string) {
     return this.prisma.$transaction(async (transaction) => {

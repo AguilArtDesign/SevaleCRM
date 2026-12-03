@@ -117,8 +117,9 @@ export function OrderAddress({
 }
 
 /**
- * El envío se asigna y se edita en el panel de Envíos. Aquí solo se consulta, y solo cuando ya hay
- * guía: antes de eso no hay nada que mostrar al comercial.
+ * El envío se asigna y se edita en el panel de Envíos. Aquí solo se consulta, y solo cuando el
+ * envío ya existe —«Preparando» incluido—: una operación sin envío no tiene nada que mostrar al
+ * comercial.
  */
 export function allowsShipment(order: { shipmentReady: boolean }): boolean {
   return order.shipmentReady;

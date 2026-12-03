@@ -1171,34 +1171,95 @@ try {
     'SIIGO_QUOTATION_CREATE_FAILED',
     'Fallo controlado tras la edición del pedido.',
   );
-  const shipmentResponse = await api(`/api/orders/${completed.id}/shipment`, logisticsCookie, {
+  // Despachado exige transportadora y guía para las transportadoras reales.
+  expectStatus(
+    await api(`/api/orders/${completed.id}/shipment`, logisticsCookie, {
+      method: 'PUT',
+      body: JSON.stringify({ status: 'DISPATCHED' }),
+    }),
+    400,
+    'Despacho sin transportadora ni guía',
+  );
+
+  // El envío nace en Preparando: sin transportadora, sin guía, sin correo y sin sincronización.
+  const preparingResponse = await api(`/api/orders/${completed.id}/shipment`, logisticsCookie, {
+    method: 'PUT',
+    body: JSON.stringify({
+      status: 'PREPARING',
+      note: 'Pedido separado por logística.',
+    }),
+  });
+  expectStatus(preparingResponse, 200, 'Envío en preparación');
+  const preparing = (await preparingResponse.json()) as {
+    shipment: {
+      carrier: string | null;
+      trackingNumber: string | null;
+      status: string | null;
+      events: Array<{ status: string; createdBy: { id: string } | null }>;
+      storeSyncs: unknown[];
+    };
+  };
+  if (
+    preparing.shipment.carrier !== null ||
+    preparing.shipment.trackingNumber !== null ||
+    preparing.shipment.status !== 'PREPARING' ||
+    preparing.shipment.events.length !== 1 ||
+    !preparing.shipment.events[0]?.createdBy?.id ||
+    preparing.shipment.storeSyncs.length !== 0
+  ) {
+    throw new Error('El envío en preparación guardó datos de despacho o sincronizaciones.');
+  }
+  const preparingCommentsResponse = await api(`/api/orders/${completed.id}/comments`, adminCookie);
+  expectStatus(preparingCommentsResponse, 200, 'Comentarios tras preparar el envío');
+  const preparingComments = (await preparingCommentsResponse.json()) as {
+    data: Array<{ comment: string; author: { name: string } | null }>;
+  };
+  const preparingComment = preparingComments.data.find(({ comment }) =>
+    comment.includes('Se está preparando el pedido.'),
+  );
+  if (
+    !preparingComment ||
+    preparingComment.author?.name !== 'Orders Smoke LOGISTICS' ||
+    !preparingComment.comment.includes('Pedido separado por logística.') ||
+    preparingComment.comment.includes('Número de Guía') ||
+    preparingComments.data.some(({ comment }) =>
+      comment.includes('Se han enviado los detalles del envío'),
+    )
+  ) {
+    throw new Error('La preparación del envío mencionó la guía o envió correo al cliente.');
+  }
+
+  // Al pasar a Despachado se piden transportadora y guía, y sale el correo al cliente.
+  const dispatchResponse = await api(`/api/orders/${completed.id}/shipment`, logisticsCookie, {
     method: 'PUT',
     body: JSON.stringify({
       carrier: 'Transportadora Smoke',
       trackingNumber: `TRACK-${runId}`,
-      status: 'PREPARING',
+      status: 'DISPATCHED',
       note: 'Guía asignada por logística.',
     }),
   });
-  expectStatus(shipmentResponse, 200, 'Asignación de envío por logística');
-  const withShipment = (await shipmentResponse.json()) as {
+  expectStatus(dispatchResponse, 200, 'Despacho del envío por logística');
+  const dispatched = (await dispatchResponse.json()) as {
     shipment: {
       trackingNumber: string;
+      status: string;
       events: Array<{ status: string; createdBy: { id: string } | null }>;
       storeSyncs: Array<{ syncStatus: string; lastSyncErrorCode: string | null }>;
     };
   };
   if (
-    withShipment.shipment.trackingNumber !== `TRACK-${runId}` ||
-    withShipment.shipment.events.length !== 1 ||
-    !withShipment.shipment.events[0]?.createdBy?.id ||
-    withShipment.shipment.storeSyncs[0]?.syncStatus !== 'ERROR' ||
-    withShipment.shipment.storeSyncs[0]?.lastSyncErrorCode !== 'WOO_ORDER_NOT_CREATED'
+    dispatched.shipment.status !== 'DISPATCHED' ||
+    dispatched.shipment.trackingNumber !== `TRACK-${runId}` ||
+    dispatched.shipment.events.length !== 2 ||
+    !dispatched.shipment.events[1]?.createdBy?.id ||
+    dispatched.shipment.storeSyncs[0]?.syncStatus !== 'ERROR' ||
+    dispatched.shipment.storeSyncs[0]?.lastSyncErrorCode !== 'WOO_ORDER_NOT_CREATED'
   ) {
-    throw new Error('El envío local no guardó guía, autor, historial o estado por tienda.');
+    throw new Error('El despacho no guardó guía, autor, historial o estado por tienda.');
   }
   const shipmentCommentsResponse = await api(`/api/orders/${completed.id}/comments`, adminCookie);
-  expectStatus(shipmentCommentsResponse, 200, 'Comentarios tras asignar el envío');
+  expectStatus(shipmentCommentsResponse, 200, 'Comentarios tras despachar el envío');
   const shipmentComments = (await shipmentCommentsResponse.json()) as {
     data: Array<{ comment: string; author: { name: string } | null }>;
   };
@@ -1213,14 +1274,14 @@ try {
     !shipmentComment.comment.includes('Guía asignada por logística.') ||
     shipmentComment.comment.includes('Nota:')
   ) {
-    throw new Error('La asignación del envío no dejó el comentario esperado con su autor.');
+    throw new Error('El despacho no dejó el comentario esperado con su autor.');
   }
-  // Con la primera guía también sale el correo al cliente; la conversación deja constancia.
+  // El correo sale al entrar en Despachado; la conversación deja constancia.
   const emailComment = shipmentComments.data.find(({ comment }) =>
     comment.includes('Se han enviado los detalles del envío al correo registrado del cliente.'),
   );
   if (!emailComment || emailComment.author?.name !== 'Orders Smoke LOGISTICS') {
-    throw new Error('La asignación del envío no dejó el aviso de correo al cliente.');
+    throw new Error('El despacho no dejó el aviso de correo al cliente.');
   }
   const shipmentUpdateResponse = await api(
     `/api/orders/${completed.id}/shipment`,
@@ -1241,7 +1302,7 @@ try {
   };
   if (
     shipmentUpdated.shipment.status !== 'IN_TRANSIT' ||
-    shipmentUpdated.shipment.events.length !== 2
+    shipmentUpdated.shipment.events.length !== 3
   ) {
     throw new Error('La actualización logística no conservó el historial del envío.');
   }
@@ -1264,7 +1325,7 @@ try {
       'La novedad de tránsito repitió la guía o la transportadora, o perdió la nota.',
     );
   }
-  // El correo de despacho es solo el de la primera asignación: actualizar el estado no lo repite.
+  // El correo de despacho sale solo al entrar en Despachado: los estados siguientes no lo repiten.
   if (
     transitComments.data.filter(({ comment }) =>
       comment.includes('Se han enviado los detalles del envío al correo registrado del cliente.'),

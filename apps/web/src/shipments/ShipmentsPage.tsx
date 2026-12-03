@@ -26,7 +26,7 @@ import {
   EllipsisVertical,
   Trolley,
 } from '@gravity-ui/icons';
-import { isInternalDispatch, resolveShipmentStatus, shipmentStatusCatalog } from '@sevale/shared';
+import { resolveShipmentStatus, shipmentStatusCatalog } from '@sevale/shared';
 import { hasPermission } from '@sevale/permissions';
 import type { UpdateShipmentInput } from '@sevale/validation';
 import { Chip } from '../components/Chip';
@@ -301,13 +301,11 @@ export function ShipmentsPage() {
                   const failedSync = row.shipment?.syncs.find(
                     ({ syncStatus }) => syncStatus === 'ERROR',
                   );
-                  const hasGuide = Boolean(
-                    row.shipment?.carrier &&
-                    (row.shipment.trackingNumber || isInternalDispatch(row.shipment.carrier)),
-                  );
                   const carrier = findShipmentCarrier(row.shipment?.carrier);
+                  // Un envío en Preparando ya existe aunque todavía no tenga guía: se actualiza, no
+                  // se asigna desde cero.
                   const shipmentActionLabel = canAssign
-                    ? hasGuide
+                    ? row.shipment
                       ? 'Actualizar envío'
                       : 'Asignar envío'
                     : 'Ver envío';

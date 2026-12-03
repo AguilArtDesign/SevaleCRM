@@ -33,10 +33,11 @@ export function buildShipmentComment(input: UpdateShipmentInput, isNewShipment: 
   const action = isShipmentStatusCode(code)
     ? shipmentCommentActions[code]
     : `Se ha actualizado el pedido a ${status}`;
-  // La transportadora y la guía solo se mencionan al preparar el envío: repetirlas en cada novedad
-  // llenaría la conversación con el mismo dato. La nota va tal cual, sin la etiqueta «Nota:».
+  // La transportadora y la guía solo se mencionan al despachar: «Preparando» todavía no las tiene y
+  // repetirlas en cada novedad llenaría la conversación con el mismo dato. La nota va tal cual, sin
+  // la etiqueta «Nota:».
   const comment =
-    code === 'PREPARING'
+    code === 'DISPATCHED'
       ? `${action} por ${input.carrier} con el Número de Guía ${input.trackingNumber ?? ''}.`
       : `${action}.`;
 

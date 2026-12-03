@@ -54,7 +54,8 @@ export function ShipmentModal({
         : DEFAULT_SHIPMENT_CARRIER,
     );
     setTrackingNumber(order?.shipment?.trackingNumber ?? '');
-    setStatus(order?.shipment?.status ?? '');
+    // Un envío nuevo arranca en «Preparando»: es la reserva del pedido, todavía sin guía.
+    setStatus(order?.shipment ? (order.shipment.status ?? '') : order ? 'PREPARING' : '');
     setNote('');
   }, [order]);
 
@@ -79,6 +80,15 @@ export function ShipmentModal({
   );
   // El despacho interno no tiene guía ni estado: solo se ofrece la nota.
   const isInternal = isInternalDispatch(carrier);
+  /**
+   * «Preparando» reserva el pedido sin transportadora ni guía: esos datos se piden al despachar, que
+   * es también cuando sale el correo al cliente. Los estados posteriores mantienen el formulario de
+   * siempre.
+   */
+  const isPreparing = status.trim().toUpperCase() === 'PREPARING';
+  const showCarrier = !isPreparing;
+  const showTracking = !isPreparing && !isInternal;
+  const showStatus = !isInternal;
   // El envío no retrocede: solo se ofrecen el estado actual y los siguientes. Una novedad o una
   // devolución pueden corregirse a cualquier estado.
   const availableStatuses = shipmentStatusCatalog.filter((entry) =>
@@ -90,10 +100,16 @@ export function ShipmentModal({
     // Bloqueados, se reenvían los valores guardados tal cual: el desplegable muestra la
     // transportadora normalizada («Interrapidísimo»), pero la base puede tener otra grafía.
     const lockedShipment = isShipmentLocked ? order?.shipment : null;
+    // Mientras el envío está en Preparando solo se envían los datos que ya estuvieran guardados: no
+    // se inventa una transportadora ni una guía que todavía no existen.
+    const savedCarrier = isPreparing ? (order?.shipment?.carrier ?? null) : null;
+    const savedTracking = isPreparing ? (order?.shipment?.trackingNumber ?? null) : null;
     void onSubmit({
-      carrier: lockedShipment?.carrier ?? carrier,
-      trackingNumber: isInternal ? null : (lockedShipment?.trackingNumber ?? trackingNumber),
-      status: isInternal ? null : status,
+      carrier: (savedCarrier ?? lockedShipment?.carrier ?? carrier) || null,
+      trackingNumber: isInternal
+        ? null
+        : (savedTracking ?? lockedShipment?.trackingNumber ?? trackingNumber) || null,
+      status: isInternal ? null : status || null,
       note: note || null,
     });
   };
@@ -132,7 +148,7 @@ export function ShipmentModal({
                   </div>
                 ) : (
                   <div className="shipment-form">
-                    {activeCarrier && carrierLogo && (
+                    {!isPreparing && activeCarrier && carrierLogo && (
                       <img
                         className="shipment-modal-logo"
                         src={carrierLogo}
@@ -140,103 +156,110 @@ export function ShipmentModal({
                       />
                     )}
                     <div className="shipment-form-grid">
-                      <div className="customer-field">
-                        <Label isRequired>Transportadora</Label>
-                        <Select
-                          aria-label="Transportadora"
-                          isRequired
-                          isDisabled={isShipmentLocked}
-                          value={carrier || null}
-                          placeholder="Seleccionar transportadora"
-                          variant="secondary"
-                          onChange={(value) => setCarrier(value === null ? '' : String(value))}
-                        >
-                          <Select.Trigger>
-                            <Select.Value>
-                              {({ isPlaceholder }) =>
-                                isPlaceholder ? (
-                                  'Seleccionar transportadora'
-                                ) : (
-                                  <span className="shipment-carrier-value">
-                                    {activeCarrier && (
-                                      <img
-                                        className="shipment-carrier-favicon"
-                                        src={activeCarrier.favicon}
-                                        alt=""
-                                        aria-hidden="true"
-                                      />
-                                    )}
-                                    {activeCarrier?.label ?? carrier}
-                                  </span>
-                                )
-                              }
-                            </Select.Value>
-                            <Select.Indicator />
-                          </Select.Trigger>
-                          <Select.Popover>
-                            <ListBox>
-                              {legacyCarrier && (
-                                <ListBox.Item key={legacyCarrier} id={legacyCarrier}>
-                                  {legacyCarrier}
-                                </ListBox.Item>
-                              )}
-                              {shipmentCarrierCatalog.map((entry) => (
-                                <ListBox.Item key={entry.id} id={entry.id} textValue={entry.label}>
-                                  <img
-                                    className="shipment-carrier-favicon"
-                                    src={entry.favicon}
-                                    alt=""
-                                    aria-hidden="true"
-                                  />
-                                  {entry.label}
-                                </ListBox.Item>
-                              ))}
-                            </ListBox>
-                          </Select.Popover>
-                        </Select>
-                      </div>
-                      {!isInternal && (
-                        <>
-                          <TextField isRequired name="trackingNumber">
-                            <Label>Número de guía</Label>
-                            <Input
-                              variant="secondary"
-                              disabled={isShipmentLocked}
-                              value={trackingNumber}
-                              onChange={(event) => setTrackingNumber(event.target.value)}
-                              maxLength={191}
-                            />
-                          </TextField>
-                          <div className="customer-field">
-                            <Label>Estado</Label>
-                            <Select
-                              aria-label="Estado del envío"
-                              value={status || null}
-                              placeholder="Seleccionar estado"
-                              variant="secondary"
-                              onChange={(value) => setStatus(value === null ? '' : String(value))}
-                            >
-                              <Select.Trigger>
-                                <Select.Value />
-                                <Select.Indicator />
-                              </Select.Trigger>
-                              <Select.Popover>
-                                <ListBox>
-                                  {legacyStatus && (
-                                    <ListBox.Item key={legacyStatus} id={legacyStatus}>
-                                      {legacyStatus}
-                                    </ListBox.Item>
-                                  )}
-                                  {availableStatuses.map((entry) => (
-                                    <ListBox.Item key={entry.code} id={entry.code}>
-                                      {entry.label}
-                                    </ListBox.Item>
-                                  ))}
-                                </ListBox>
-                              </Select.Popover>
-                            </Select>
-                          </div>
-                        </>
+                      {showStatus && (
+                        <div className="customer-field">
+                          <Label isRequired>Estado</Label>
+                          <Select
+                            aria-label="Estado del envío"
+                            isRequired
+                            value={status || null}
+                            placeholder="Seleccionar estado"
+                            variant="secondary"
+                            onChange={(value) => setStatus(value === null ? '' : String(value))}
+                          >
+                            <Select.Trigger>
+                              <Select.Value />
+                              <Select.Indicator />
+                            </Select.Trigger>
+                            <Select.Popover>
+                              <ListBox>
+                                {legacyStatus && (
+                                  <ListBox.Item key={legacyStatus} id={legacyStatus}>
+                                    {legacyStatus}
+                                  </ListBox.Item>
+                                )}
+                                {availableStatuses.map((entry) => (
+                                  <ListBox.Item key={entry.code} id={entry.code}>
+                                    {entry.label}
+                                  </ListBox.Item>
+                                ))}
+                              </ListBox>
+                            </Select.Popover>
+                          </Select>
+                        </div>
+                      )}
+                      {showCarrier && (
+                        <div className="customer-field">
+                          <Label isRequired>Transportadora</Label>
+                          <Select
+                            aria-label="Transportadora"
+                            isRequired
+                            isDisabled={isShipmentLocked}
+                            value={carrier || null}
+                            placeholder="Seleccionar transportadora"
+                            variant="secondary"
+                            onChange={(value) => setCarrier(value === null ? '' : String(value))}
+                          >
+                            <Select.Trigger>
+                              <Select.Value>
+                                {({ isPlaceholder }) =>
+                                  isPlaceholder ? (
+                                    'Seleccionar transportadora'
+                                  ) : (
+                                    <span className="shipment-carrier-value">
+                                      {activeCarrier && (
+                                        <img
+                                          className="shipment-carrier-favicon"
+                                          src={activeCarrier.favicon}
+                                          alt=""
+                                          aria-hidden="true"
+                                        />
+                                      )}
+                                      {activeCarrier?.label ?? carrier}
+                                    </span>
+                                  )
+                                }
+                              </Select.Value>
+                              <Select.Indicator />
+                            </Select.Trigger>
+                            <Select.Popover>
+                              <ListBox>
+                                {legacyCarrier && (
+                                  <ListBox.Item key={legacyCarrier} id={legacyCarrier}>
+                                    {legacyCarrier}
+                                  </ListBox.Item>
+                                )}
+                                {shipmentCarrierCatalog.map((entry) => (
+                                  <ListBox.Item
+                                    key={entry.id}
+                                    id={entry.id}
+                                    textValue={entry.label}
+                                  >
+                                    <img
+                                      className="shipment-carrier-favicon"
+                                      src={entry.favicon}
+                                      alt=""
+                                      aria-hidden="true"
+                                    />
+                                    {entry.label}
+                                  </ListBox.Item>
+                                ))}
+                              </ListBox>
+                            </Select.Popover>
+                          </Select>
+                        </div>
+                      )}
+                      {showTracking && (
+                        <TextField isRequired name="trackingNumber">
+                          <Label>Número de guía</Label>
+                          <Input
+                            variant="secondary"
+                            disabled={isShipmentLocked}
+                            value={trackingNumber}
+                            onChange={(event) => setTrackingNumber(event.target.value)}
+                            maxLength={191}
+                          />
+                        </TextField>
                       )}
                       <TextField name="note">
                         <Label>Nota</Label>

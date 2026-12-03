@@ -153,7 +153,12 @@ export type ShipmentUpdateResult =
   | { outcome: 'NOT_ALLOWED' }
   | { outcome: 'LOCKED' }
   | { outcome: 'STATUS_REGRESSION' }
-  | { outcome: 'UPDATED'; operation: OrderOperationDetail; created: boolean };
+  | {
+      outcome: 'UPDATED';
+      operation: OrderOperationDetail;
+      /** El envío acaba de entrar en «Despachado»: es cuando se avisa al cliente por correo. */
+      dispatched: boolean;
+    };
 
 const shipmentSyncJobInclude = {
   shipment: {
@@ -341,9 +346,9 @@ export class OrdersRepository {
               // Cerrar la operación depende de todos sus pedidos, no solo de la fila abierta: una
               // operación de dos tiendas se completa una vez y cierra las dos.
               orders: { select: { wooStatus: true, wooCreatedAt: true } },
-              // El panel de Pedidos solo muestra «Detalles de envío» cuando ya hay guía: sin estos
-              // dos campos habría que pedir el detalle de cada fila para saberlo.
-              shipment: { select: { carrier: true, trackingNumber: true } },
+              // El panel de Pedidos solo muestra «Detalles de envío» cuando el envío ya existe
+              // —«Preparando» incluido—: sin estos campos habría que pedir el detalle de cada fila.
+              shipment: { select: { carrier: true, trackingNumber: true, status: true } },
               // El resumen de la cotización decide qué dice la acción de la fila: crear, actualizar
               // o ver. `externalId` distingue una cotización que ya vive en Siigo.
               siigoQuotation: {
@@ -640,7 +645,8 @@ export class OrdersRepository {
         select: { carrier: true, trackingNumber: true, status: true },
       });
       if (existingShipment) {
-        const carrierChanged = input.carrier.trim() !== (existingShipment.carrier ?? '').trim();
+        const carrierChanged =
+          (input.carrier ?? '').trim() !== (existingShipment.carrier ?? '').trim();
         const guideChanged =
           (input.trackingNumber ?? '') !== (existingShipment.trackingNumber ?? '');
         if (
@@ -703,7 +709,9 @@ export class OrdersRepository {
         // El despacho interno no viaja a WooCommerce: no hay guía ni estado que publicar. Se
         // eliminan sincronizaciones previas por si el envío venía de una transportadora real.
         await transaction.shipmentStoreSync.deleteMany({ where: { shipmentId: shipment.id } });
-      } else {
+      } else if (input.carrier && input.trackingNumber && input.status) {
+        // «Preparando» puede guardarse sin transportadora ni guía. La sincronización con las tiendas
+        // espera a que existan los datos de despacho; si no, quedaría un error en la cola de envíos.
         for (const order of operation.orders) {
           const canSynchronize = order.wooOrderId !== null;
           await transaction.shipmentStoreSync.upsert({
@@ -731,9 +739,14 @@ export class OrdersRepository {
         where: { id: operationId },
         include: orderDetailInclude,
       });
-      // La primera asignación es la que avisa al cliente; las actualizaciones posteriores no
-      // reenvían el correo.
-      return { outcome: 'UPDATED', operation: updated, created: existingShipment === null };
+      // La primera asignación deja el envío en «Preparando»; el correo al cliente sale al pasar de
+      // ese estado a «Despachado», que es cuando ya hay transportadora y guía. Un envío que vuelve a
+      // «Despachado» tras una novedad o devolución no repite el aviso.
+      const previousStatus = existingShipment?.status?.trim().toUpperCase();
+      const dispatched =
+        input.status?.trim().toUpperCase() === 'DISPATCHED' &&
+        (existingShipment === null || previousStatus === 'PREPARING');
+      return { outcome: 'UPDATED', operation: updated, dispatched };
     });
   }
 

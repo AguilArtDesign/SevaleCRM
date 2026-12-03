@@ -18,8 +18,9 @@ function messageFrom(error: unknown): string {
  * Bitácora del envío. Es el sitio donde logística deja la novedad —«dirección errada», «reprogramado
  * para el lunes»— sin tocar la guía ni el estado, que se cambian asignando el envío.
  *
- * El comentario cuelga del envío, así que solo se ofrece cuando la guía ya existe: una operación sin
- * despachar no tiene novedades que contar.
+ * El comentario cuelga del envío, así que solo se ofrece cuando el envío ya existe: una operación
+ * que todavía no se empezó a preparar no tiene novedades que contar. Un envío en «Preparando» ya
+ * admite la nota aunque todavía no tenga guía.
  */
 export function ShipmentHistoryModal({
   operationId,
@@ -113,7 +114,7 @@ export function ShipmentHistoryModal({
 
               {!historyQuery.isPending && !historyQuery.isError && !shipment && (
                 <p className="shipment-history-empty">
-                  Asigna la guía para poder registrar novedades de este envío.
+                  Prepara el envío para poder registrar novedades.
                 </p>
               )}
 

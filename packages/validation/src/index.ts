@@ -708,9 +708,15 @@ export const orderCommentIdSchema = z.coerce
 
 export const updateShipmentSchema = z
   .object({
-    carrier: z.string().trim().min(1, 'Ingresa la transportadora.').max(191),
-    // El despacho interno no lleva guía ni estado; las transportadoras reales sí los exigen. El
-    // refinamiento de abajo decide según la transportadora para no repetir la regla en el API.
+    // «Preparando» todavía no lleva transportadora ni guía: se asignan al despachar. El despacho
+    // interno tampoco las lleva. El refinamiento de abajo decide según el estado y la transportadora
+    // para no repetir la regla en el API.
+    carrier: z
+      .string()
+      .trim()
+      .max(191)
+      .nullish()
+      .transform((value) => value || null),
     trackingNumber: z
       .string()
       .trim()
@@ -745,6 +751,16 @@ export const updateShipmentSchema = z
         });
       }
       return;
+    }
+    // Preparando solo reserva el envío: la transportadora y la guía llegan con el despacho. Se
+    // aceptan valores ya guardados para no borrar los envíos creados antes de esta regla.
+    if (value.status?.trim().toUpperCase() === 'PREPARING') return;
+    if (!value.carrier) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['carrier'],
+        message: 'Ingresa la transportadora.',
+      });
     }
     if (!value.trackingNumber) {
       ctx.addIssue({

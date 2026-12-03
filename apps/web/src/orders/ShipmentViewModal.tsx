@@ -38,14 +38,14 @@ export function ShipmentViewModal({
                   <dl>
                     <div>
                       <dt>Transportadora</dt>
-                      <dd>{order.shipment.carrier}</dd>
+                      <dd>{order.shipment.carrier || 'Sin asignar'}</dd>
                     </div>
                     <div>
                       <dt>Número de guía</dt>
                       <dd>
                         {isInternalDispatch(order.shipment.carrier)
                           ? 'No aplica'
-                          : order.shipment.trackingNumber}
+                          : order.shipment.trackingNumber || 'Sin asignar'}
                       </dd>
                     </div>
                     <div>
@@ -59,7 +59,7 @@ export function ShipmentViewModal({
                   </dl>
                 </div>
               ) : (
-                <p>Logística todavía no ha asignado la guía de este pedido.</p>
+                <p>Logística todavía no ha registrado el envío de este pedido.</p>
               )}
             </Modal.Body>
           </Modal.Dialog>

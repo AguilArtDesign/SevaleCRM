@@ -243,11 +243,13 @@ export class OrdersService {
               operation.reopenedAt != null,
             )),
         /**
-         * Si el envío ya tiene guía y transportadora. El panel de Pedidos ofrece «Detalles de
-         * envío» solo entonces: antes de eso no hay nada que consultar, y asignarlo es tarea del
-         * panel de Envíos.
+         * Si hay algo que consultar del envío: un estado —«Preparando» incluido— o una guía. El panel
+         * de Pedidos ofrece «Detalles de envío» solo entonces; asignarlo sigue siendo tarea del panel
+         * de Envíos. El despacho interno no tiene estado ni guía y no muestra la acción.
          */
-        shipmentReady: Boolean(operation.shipment?.carrier && operation.shipment?.trackingNumber),
+        shipmentReady: Boolean(
+          operation.shipment && (operation.shipment.status || operation.shipment.trackingNumber),
+        ),
         /**
          * Si el pedido puede reabrirse. El panel lo usa en vez de repetir la regla del corte: un
          * pedido anterior a la fecha de reapertura ya es historial y el backend lo rechazaría.
@@ -748,9 +750,10 @@ export class OrdersService {
         'El estado del envío no puede retroceder a uno anterior.',
       );
     }
-    // La primera asignación del envío es la que avisa al cliente por correo; las actualizaciones
-    // posteriores solo quedan en la operación.
-    if (result.created) await this.sendShipmentEmail(result.operation, actorId);
+    // El correo sale una sola vez, al entrar en «Despachado»: es cuando el envío ya tiene
+    // transportadora y guía. Preparando solo reserva el envío, y los estados siguientes no repiten
+    // el aviso al cliente.
+    if (result.dispatched) await this.sendShipmentEmail(result.operation, actorId);
     const shipmentId = result.operation.shipment?.id;
     if (shipmentId) await this.shipmentSync.synchronize(shipmentId);
     const updated = await this.orders.detail(id);
