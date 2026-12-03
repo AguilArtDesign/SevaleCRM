@@ -19,9 +19,10 @@ function escapeHtml(value: string): string {
 }
 
 /**
- * Correo que recibe el cliente cuando logística crea la guía: transportadora, número de guía, el
- * botón al rastreo y el pie de la empresa. La imagen del encabezado se pasa como `cid:` en el
- * correo real o como ruta relativa en la vista previa de desarrollo.
+ * Correo que recibe el cliente cuando logística pulsa «Notificar» en el panel de Envíos:
+ * transportadora, número de guía, el botón al rastreo y el pie de la empresa. La imagen del
+ * encabezado se pasa como `cid:` en el correo real o como ruta relativa en la vista previa de
+ * desarrollo.
  */
 export function buildShipmentEmail(
   details: ShipmentEmailDetails,

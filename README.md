@@ -499,7 +499,7 @@ son `GET` y `POST /api/orders/:operationId/comments`, y `DELETE` sobre la colecc
 
 El panel de Envíos es la cola de despacho: muestra las operaciones que ya tienen cotización en Siigo, que son las que logística puede separar y despachar, y permite preparar el envío y, al despacharlo, asignarle transportadora, número de guía y estado, y dejar una nota con la novedad del envío.
 
-**Preparando y despachado.** Un envío nuevo nace en «Preparando»: solo se guarda el estado y la nota, sin transportadora ni número de guía, y no se envía correo al cliente ni se sincroniza con las tiendas. Al pasar a «Despachado» se piden transportadora y número de guía para Coordinadora, FedEx e Interrapidísimo; el despacho interno se mantiene sin guía. Ese paso a «Despachado» es el único que envía al cliente el correo con transportadora, guía y enlace de rastreo; los estados siguientes conservan los datos y no reenvían el correo. Guardar de nuevo los mismos datos no agrega eventos ni comentarios a la operación.
+**Preparando y despachado.** Un envío nuevo nace en «Preparando»: solo se guarda el estado y la nota, sin transportadora ni número de guía, y no se envía correo al cliente ni se sincroniza con las tiendas. Al pasar a «Despachado» se piden transportadora y número de guía para Coordinadora, FedEx e Interrapidísimo; el despacho interno se mantiene sin guía. El correo al cliente no sale automáticamente: logística usa la acción **Notificar** de la fila, disponible solo cuando hay transportadora y guía de esas tres y todavía no se ha avisado. Después del envío la acción queda deshabilitada y los estados siguientes no reenvían el correo. Guardar de nuevo los mismos datos no agrega eventos ni comentarios a la operación.
 
 **Transportadoras.** El formulario ofrece un catálogo de tres —Coordinadora, FedEx e Interrapidísimo— con el logotipo de la elegida sobre el formulario —en su variante de texto claro u oscuro según el tema— y su isotipo en el desplegable. Un envío nuevo no preselecciona ninguna: la transportadora se elige al despachar. El nombre sigue guardándose como texto libre, así que un envío anterior con otra transportadora conserva su valor como opción heredada.
 
@@ -519,7 +519,7 @@ El panel de Envíos es la cola de despacho: muestra las operaciones que ya tiene
 
 **Comentarios.** El menú de acciones de la fila abre los comentarios de la operación, el mismo hilo que se ve en Pedidos; no hay una conversación separada para Envíos. Se leen con `orders.read` y se escriben con `orders.comments.create`.
 
-**Alcance actual.** Listado, asignación de guía, bitácora de novedades, comentarios de la operación y reintento de sincronización.
+**Alcance actual.** Listado, asignación de guía, notificación manual al cliente, bitácora de novedades, comentarios de la operación y reintento de sincronización.
 
 ## Puntos Colombia
 

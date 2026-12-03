@@ -17,6 +17,8 @@ export type ShipmentBoardRow = {
     carrier: string | null;
     trackingNumber: string | null;
     status: string | null;
+    /** Cuándo logística notificó al cliente; si existe, la acción «Notificar» se deshabilita. */
+    notifiedAt: string | null;
     updatedAt: string;
     syncs: Array<{
       store: ProductStore;

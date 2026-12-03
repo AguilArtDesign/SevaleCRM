@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { randomInt } from 'node:crypto';
 import type {
@@ -17,7 +18,7 @@ import type {
   UpdateOrderOperationInput,
 } from '@sevale/validation';
 import {
-  isInternalDispatch,
+  isNotifiableShipmentCarrier,
   orderCurrency,
   resolveCouponType,
   resolvePaymentMethod,
@@ -50,7 +51,11 @@ import { MailService } from '../auth/mail.service.js';
 type OperationInput = CreateOrderOperationInput;
 
 function businessError(
-  Exception: typeof BadRequestException | typeof ConflictException | typeof NotFoundException,
+  Exception:
+    | typeof BadRequestException
+    | typeof ConflictException
+    | typeof NotFoundException
+    | typeof ServiceUnavailableException,
   code: string,
   message: string,
 ) {
@@ -750,10 +755,6 @@ export class OrdersService {
         'El estado del envío no puede retroceder a uno anterior.',
       );
     }
-    // El correo sale una sola vez, al entrar en «Despachado»: es cuando el envío ya tiene
-    // transportadora y guía. Preparando solo reserva el envío, y los estados siguientes no repiten
-    // el aviso al cliente.
-    if (result.dispatched) await this.sendShipmentEmail(result.operation, actorId);
     const shipmentId = result.operation.shipment?.id;
     // Un guardado idéntico no cambia el envío: no hay nada que volver a sincronizar con las tiendas.
     if (result.changed && shipmentId) await this.shipmentSync.synchronize(shipmentId);
@@ -765,43 +766,97 @@ export class OrdersService {
   }
 
   /**
-   * Envía al cliente la transportadora, la guía y el estado del envío. El segundo comentario solo se
-   * escribe si el correo salió: prometerle al equipo que el cliente fue avisado cuando el envío
-   * falló sería peor que no dejar rastro. Un fallo de correo no bloquea la guía.
+   * Envía al cliente la transportadora, la guía y el estado del envío. Es una acción manual de
+   * logística: no sale al cambiar de estado. La marca `notifiedAt` se reserva antes de enviar para
+   * que dos peticiones simultáneas no manden dos correos; si el envío falla, se retira para poder
+   * reintentar.
    */
-  private async sendShipmentEmail(operation: OrderOperationDetail, actorId: string) {
+  async notifyShipment(id: number, actorId: string) {
+    const operation = await this.orders.detail(id);
+    if (!operation) {
+      throw businessError(NotFoundException, 'ORDER_NOT_FOUND', 'La operación no existe.');
+    }
     const shipment = operation.shipment;
-    // El despacho interno se entrega en mano: no hay guía ni rastreo que contarle al cliente.
-    if (!shipment || isInternalDispatch(shipment.carrier)) return;
-    if (!shipment.carrier || !shipment.trackingNumber) return;
+    if (!shipment?.carrier || !shipment.trackingNumber) {
+      throw businessError(
+        BadRequestException,
+        'SHIPMENT_NOT_READY',
+        'Asigna la transportadora y el número de guía antes de notificar al cliente.',
+      );
+    }
+    if (!isNotifiableShipmentCarrier(shipment.carrier)) {
+      throw businessError(
+        BadRequestException,
+        'SHIPMENT_CARRIER_NOT_NOTIFIABLE',
+        'Solo se puede notificar con Coordinadora, FedEx o Interrapidísimo.',
+      );
+    }
+    if (shipment.notifiedAt) {
+      throw businessError(
+        ConflictException,
+        'SHIPMENT_ALREADY_NOTIFIED',
+        'El envío ya fue notificado al cliente.',
+      );
+    }
     const email = operation.customer.email?.trim();
     if (!email) {
-      this.logger.warn(
-        `La operación ${operation.operationCode} no tiene correo del cliente; no se envió el aviso de envío.`,
+      throw businessError(
+        BadRequestException,
+        'SHIPMENT_CUSTOMER_EMAIL_MISSING',
+        'El cliente no tiene correo registrado.',
       );
-      return;
     }
 
-    const tracking = resolveShipmentTracking(shipment.carrier, shipment.trackingNumber);
+    const notifiedAt = new Date();
+    if (!(await this.orders.claimShipmentNotification(shipment.id, notifiedAt))) {
+      throw businessError(
+        ConflictException,
+        'SHIPMENT_ALREADY_NOTIFIED',
+        'El envío ya fue notificado al cliente.',
+      );
+    }
+
     try {
       await this.mail.sendShipmentDetails(email, {
         customerName: operation.customer.displayName,
         carrier: shipment.carrier,
         trackingNumber: shipment.trackingNumber,
         statusLabel: resolveShipmentStatus(shipment.status).label,
-        trackingUrl: tracking?.url ?? null,
+        trackingUrl:
+          resolveShipmentTracking(shipment.carrier, shipment.trackingNumber)?.url ?? null,
       });
+    } catch (error) {
+      await this.orders.releaseShipmentNotification(shipment.id, notifiedAt);
+      this.logger.warn(
+        `No se pudo notificar al cliente el envío de ${operation.operationCode}: ${
+          error instanceof Error ? error.message : 'error desconocido'
+        }`,
+      );
+      throw businessError(
+        ServiceUnavailableException,
+        'SHIPMENT_NOTIFICATION_FAILED',
+        'No se pudo enviar el correo al cliente. Inténtalo de nuevo.',
+      );
+    }
+
+    try {
       await this.orders.createComment(operation.id, actorId, {
         comment: 'Se han enviado los detalles del envío al correo registrado del cliente.',
         mentionUserIds: [],
       });
     } catch (error) {
+      // El correo ya salió y la marca impide reenviarlo: la constancia es útil, pero no revierte
+      // el aviso ni habilita un segundo envío.
       this.logger.warn(
-        `No se pudo enviar el correo de envío de ${operation.operationCode}: ${
+        `No se pudo dejar la constancia del correo de ${operation.operationCode}: ${
           error instanceof Error ? error.message : 'error desconocido'
         }`,
       );
     }
+
+    const updated = await this.orders.detail(id);
+    if (updated) this.events.shipmentUpdated(updated);
+    return { success: true, notifiedAt: notifiedAt.toISOString() };
   }
 
   private async prepare(input: OperationInput): Promise<PreparedOperation> {

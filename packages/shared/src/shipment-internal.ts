@@ -12,3 +12,14 @@ const normalizeCarrierName = (value: string) =>
 export function isInternalDispatch(carrier: string | null | undefined): boolean {
   return normalizeCarrierName(carrier ?? '') === normalizeCarrierName(INTERNAL_DISPATCH_CARRIER);
 }
+
+/**
+ * Transportadoras con las que logística puede notificar al cliente la guía desde el panel de
+ * Envíos. El despacho interno queda fuera: no tiene guía ni rastreo que enviar.
+ */
+export const NOTIFIABLE_SHIPMENT_CARRIERS = ['Coordinadora', 'FedEx', 'Interrapidísimo'] as const;
+
+export function isNotifiableShipmentCarrier(carrier: string | null | undefined): boolean {
+  const key = normalizeCarrierName(carrier ?? '');
+  return NOTIFIABLE_SHIPMENT_CARRIERS.some((candidate) => normalizeCarrierName(candidate) === key);
+}

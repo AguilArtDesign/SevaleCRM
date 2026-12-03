@@ -135,6 +135,16 @@ export class OrdersController {
     return this.orders.retryShipmentSync(parseInput(orderOperationIdSchema, id));
   }
 
+  /**
+   * Aviso manual al cliente con la transportadora y la guía. Logística decide cuándo enviarlo; no
+   * sale automáticamente al cambiar el envío de estado.
+   */
+  @Post(':id/shipment/notify')
+  @RequirePermissions('orders.shipping.update')
+  notifyShipment(@Param('id') id: string, @Req() request: AuthenticatedRequest) {
+    return this.orders.notifyShipment(parseInput(orderOperationIdSchema, id), request.auth.user.id);
+  }
+
   @Get(':id/activity')
   @RequirePermissions('orders.activity.read')
   activity(@Param('id') id: string, @Query() query: unknown) {

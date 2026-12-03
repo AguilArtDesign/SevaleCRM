@@ -748,6 +748,8 @@ model Shipment {
   carrier        String?             @db.VarChar(191)
   trackingNumber String?             @map("tracking_number") @db.VarChar(191)
   status         String?             @db.VarChar(100)
+  /** Última vez que logística notificó al cliente desde el panel; la acción se deshabilita después. */
+  notifiedAt     DateTime?           @map("notified_at")
   createdAt      DateTime            @default(now()) @map("created_at")
   updatedAt      DateTime            @updatedAt @map("updated_at")
   operation      OrderOperation      @relation(fields: [operationId], references: [id], onDelete: Cascade)

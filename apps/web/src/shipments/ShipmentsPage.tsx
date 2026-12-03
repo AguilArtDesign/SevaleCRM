@@ -14,6 +14,7 @@ import {
   Separator,
   Spinner,
   Table,
+  toast,
 } from '@heroui/react';
 import type { RangeValue } from '@react-types/shared';
 import type { CalendarDate } from '@internationalized/date';
@@ -24,9 +25,14 @@ import {
   Clock,
   Comment,
   EllipsisVertical,
+  PaperPlane,
   Trolley,
 } from '@gravity-ui/icons';
-import { resolveShipmentStatus, shipmentStatusCatalog } from '@sevale/shared';
+import {
+  isNotifiableShipmentCarrier,
+  resolveShipmentStatus,
+  shipmentStatusCatalog,
+} from '@sevale/shared';
 import { hasPermission } from '@sevale/permissions';
 import type { UpdateShipmentInput } from '@sevale/validation';
 import { Chip } from '../components/Chip';
@@ -58,9 +64,10 @@ function messageFrom(error: unknown): string {
  * Siigo, no un pedido de tienda: la cotización y el envío son uno por operación, y una operación con
  * productos de las dos tiendas aparecería dos veces si se partiera del pedido.
  *
- * Aquí se asigna la guía y se consultan sus novedades. Escribir el envío sigue pasando por el
- * endpoint de Pedidos, que es donde vive la regla de qué operación puede llevarlo. Los comentarios
- * son los mismos de la operación que se ven en Pedidos.
+ * Aquí se asigna la guía, se consultan sus novedades y se avisa al cliente cuando logística lo
+ * decide. Escribir el envío sigue pasando por el endpoint de Pedidos, que es donde vive la regla de
+ * qué operación puede llevarlo. Los comentarios son los mismos de la operación que se ven en
+ * Pedidos.
  */
 export function ShipmentsPage() {
   const queryClient = useQueryClient();
@@ -114,6 +121,20 @@ export function ShipmentsPage() {
     mutationFn: (row: ShipmentBoardRow) => ordersApi.retryShipmentSync(row.operationId),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['shipments'] });
+    },
+  });
+
+  // El aviso al cliente es manual: logística decide cuándo mandarlo y la fila queda marcada para no
+  // repetirlo.
+  const notifyShipment = useMutation({
+    mutationFn: (row: ShipmentBoardRow) => ordersApi.notifyShipment(row.operationId),
+    onSuccess: async () => {
+      toast.success('Se enviaron los detalles del envío al cliente.');
+      await queryClient.invalidateQueries({ queryKey: ['shipments'] });
+      await queryClient.invalidateQueries({ queryKey: ['orders'] });
+    },
+    onError: (error) => {
+      toast.danger('No pudimos notificar al cliente.', { description: messageFrom(error) });
     },
   });
 
@@ -309,6 +330,15 @@ export function ShipmentsPage() {
                       ? 'Actualizar envío'
                       : 'Asignar envío'
                     : 'Ver envío';
+                  // Notificar exige transportadora y guía de una transportadora real, y solo se
+                  // puede hacer una vez: después de enviarlo la acción queda deshabilitada.
+                  const canNotify = Boolean(
+                    canAssign &&
+                    row.shipment &&
+                    !row.shipment.notifiedAt &&
+                    row.shipment.trackingNumber &&
+                    isNotifiableShipmentCarrier(row.shipment.carrier),
+                  );
                   return (
                     <Table.Row key={row.operationId} id={row.operationId}>
                       <Table.Cell>
@@ -405,6 +435,7 @@ export function ShipmentsPage() {
                                       kind: canAssign ? 'edit' : 'view',
                                       operationId: row.operationId,
                                     });
+                                  if (key === 'notify') notifyShipment.mutate(row);
                                   if (key === 'comments')
                                     setCommentsTarget({
                                       operationId: row.operationId,
@@ -421,6 +452,16 @@ export function ShipmentsPage() {
                                     <Trolley className="size-4 shrink-0 text-muted" />
                                     <Label>{shipmentActionLabel}</Label>
                                   </Dropdown.Item>
+                                  {canAssign && (
+                                    <Dropdown.Item
+                                      id="notify"
+                                      textValue="Notificar"
+                                      isDisabled={!canNotify || notifyShipment.isPending}
+                                    >
+                                      <PaperPlane className="size-4 shrink-0 text-muted" />
+                                      <Label>Notificar</Label>
+                                    </Dropdown.Item>
+                                  )}
                                   <Dropdown.Item id="comments" textValue="Comentarios">
                                     <Comment className="size-4 shrink-0 text-muted" />
                                     <Label>Comentarios</Label>

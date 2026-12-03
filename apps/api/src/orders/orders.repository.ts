@@ -156,8 +156,6 @@ export type ShipmentUpdateResult =
   | {
       outcome: 'UPDATED';
       operation: OrderOperationDetail;
-      /** El envío acaba de entrar en «Despachado»: es cuando se avisa al cliente por correo. */
-      dispatched: boolean;
       /** Hubo un cambio real; repetir el mismo guardado no deja eventos ni comentarios. */
       changed: boolean;
     };
@@ -688,7 +686,7 @@ export class OrdersRepository {
           where: { id: operationId },
           include: orderDetailInclude,
         });
-        return { outcome: 'UPDATED', operation: current, dispatched: false, changed: false };
+        return { outcome: 'UPDATED', operation: current, changed: false };
       }
 
       const shipment = await transaction.shipment.upsert({
@@ -761,14 +759,29 @@ export class OrdersRepository {
         where: { id: operationId },
         include: orderDetailInclude,
       });
-      // La primera asignación deja el envío en «Preparando»; el correo al cliente sale al pasar de
-      // ese estado a «Despachado», que es cuando ya hay transportadora y guía. Un envío que vuelve a
-      // «Despachado» tras una novedad o devolución no repite el aviso.
-      const previousStatus = existingShipment?.status?.trim().toUpperCase();
-      const dispatched =
-        input.status?.trim().toUpperCase() === 'DISPATCHED' &&
-        (existingShipment === null || previousStatus === 'PREPARING');
-      return { outcome: 'UPDATED', operation: updated, dispatched, changed: true };
+      // El correo al cliente ya no sale al cambiar de estado: logística decide cuándo desde la
+      // acción «Notificar» del panel de Envíos.
+      return { outcome: 'UPDATED', operation: updated, changed: true };
+    });
+  }
+
+  /**
+   * Marca el envío como notificado de forma atómica: dos peticiones simultáneas no envían dos
+   * correos. Devuelve `false` si otra ya lo marcó.
+   */
+  async claimShipmentNotification(shipmentId: number, notifiedAt: Date): Promise<boolean> {
+    const result = await this.prisma.shipment.updateMany({
+      where: { id: shipmentId, notifiedAt: null },
+      data: { notifiedAt },
+    });
+    return result.count === 1;
+  }
+
+  /** Si el correo no salió, la marca se retira para que logística pueda reintentar. */
+  releaseShipmentNotification(shipmentId: number, notifiedAt: Date) {
+    return this.prisma.shipment.updateMany({
+      where: { id: shipmentId, notifiedAt },
+      data: { notifiedAt: null },
     });
   }
 

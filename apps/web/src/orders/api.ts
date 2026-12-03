@@ -454,6 +454,10 @@ export const ordersApi = {
     }),
   retryShipmentSync: (id: number) =>
     request<OrderDetailRecord>(`/api/orders/${id}/shipment/sync`, { method: 'POST' }),
+  notifyShipment: (id: number) =>
+    request<{ success: true; notifiedAt: string }>(`/api/orders/${id}/shipment/notify`, {
+      method: 'POST',
+    }),
   createSiigoQuotation: (id: number) =>
     request<OrderDetailRecord>(`/api/orders/${id}/siigo-quotation`, { method: 'POST' }),
   siigoQuotationPreview: (id: number) =>

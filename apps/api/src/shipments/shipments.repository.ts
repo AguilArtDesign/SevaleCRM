@@ -51,6 +51,7 @@ export class ShipmentsRepository {
               carrier: true,
               trackingNumber: true,
               status: true,
+              notifiedAt: true,
               updatedAt: true,
               storeSyncs: {
                 select: { store: true, syncStatus: true, lastSyncErrorMessage: true },

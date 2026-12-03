@@ -46,6 +46,7 @@ export class ShipmentsService {
               carrier: operation.shipment.carrier,
               trackingNumber: operation.shipment.trackingNumber,
               status: operation.shipment.status,
+              notifiedAt: operation.shipment.notifiedAt?.toISOString() ?? null,
               updatedAt: operation.shipment.updatedAt.toISOString(),
               syncs: operation.shipment.storeSyncs.map((sync) => ({
                 store: sync.store,

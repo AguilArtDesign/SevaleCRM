@@ -1096,7 +1096,10 @@ try {
     body: JSON.stringify(basePayload),
   });
   expectStatus(completedResponse, 201, 'Creación para bloqueo de estado');
-  const completed = (await completedResponse.json()) as { id: number };
+  const completed = (await completedResponse.json()) as {
+    id: number;
+    operationCode: string;
+  };
   operationIds.push(completed.id);
   await prisma.orderOperation.update({
     where: { id: completed.id },
@@ -1256,11 +1259,19 @@ try {
     throw new Error('Un guardado idéntico duplicó el evento o el comentario del envío.');
   }
 
-  // Al pasar a Despachado se piden transportadora y guía, y sale el correo al cliente.
+  // Notificar antes de tener transportadora y guía no está permitido.
+  const earlyNotifyResponse = await api(
+    `/api/orders/${completed.id}/shipment/notify`,
+    logisticsCookie,
+    { method: 'POST' },
+  );
+  expectStatus(earlyNotifyResponse, 400, 'Notificar sin transportadora ni guía');
+
+  // Al pasar a Despachado se piden transportadora y guía; el correo ya no sale solo.
   const dispatchResponse = await api(`/api/orders/${completed.id}/shipment`, logisticsCookie, {
     method: 'PUT',
     body: JSON.stringify({
-      carrier: 'Transportadora Smoke',
+      carrier: 'Coordinadora',
       trackingNumber: `TRACK-${runId}`,
       status: 'DISPATCHED',
       note: 'Guía asignada por logística.',
@@ -1285,6 +1296,15 @@ try {
   ) {
     throw new Error('El despacho no guardó guía, autor, historial o estado por tienda.');
   }
+  // El aviso al cliente es manual: logística lo dispara desde «Notificar».
+  const notifyResponse = await api(`/api/orders/${completed.id}/shipment/notify`, logisticsCookie, {
+    method: 'POST',
+  });
+  expectStatus(notifyResponse, 201, 'Notificación manual del envío');
+  const notified = (await notifyResponse.json()) as { success: boolean; notifiedAt: string };
+  if (!notified.success || !notified.notifiedAt) {
+    throw new Error('La notificación manual no marcó el envío como notificado.');
+  }
   const shipmentCommentsResponse = await api(`/api/orders/${completed.id}/comments`, adminCookie);
   expectStatus(shipmentCommentsResponse, 200, 'Comentarios tras despachar el envío');
   const shipmentComments = (await shipmentCommentsResponse.json()) as {
@@ -1296,19 +1316,42 @@ try {
   if (
     !shipmentComment ||
     shipmentComment.author?.name !== 'Orders Smoke LOGISTICS' ||
-    !shipmentComment.comment.includes('Transportadora Smoke') ||
+    !shipmentComment.comment.includes('Coordinadora') ||
     !shipmentComment.comment.includes('Número de Guía') ||
     !shipmentComment.comment.includes('Guía asignada por logística.') ||
     shipmentComment.comment.includes('Nota:')
   ) {
     throw new Error('El despacho no dejó el comentario esperado con su autor.');
   }
-  // El correo sale al entrar en Despachado; la conversación deja constancia.
+  // La notificación manual deja constancia en la conversación.
   const emailComment = shipmentComments.data.find(({ comment }) =>
     comment.includes('Se han enviado los detalles del envío al correo registrado del cliente.'),
   );
   if (!emailComment || emailComment.author?.name !== 'Orders Smoke LOGISTICS') {
-    throw new Error('El despacho no dejó el aviso de correo al cliente.');
+    throw new Error('La notificación no dejó el aviso de correo al cliente.');
+  }
+  const repeatedNotifyResponse = await api(
+    `/api/orders/${completed.id}/shipment/notify`,
+    logisticsCookie,
+    { method: 'POST' },
+  );
+  expectStatus(repeatedNotifyResponse, 409, 'Notificación repetida');
+  const repeatedNotify = (await repeatedNotifyResponse.json()) as {
+    error?: { code?: string };
+  };
+  if (repeatedNotify.error?.code !== 'SHIPMENT_ALREADY_NOTIFIED') {
+    throw new Error('Un envío ya notificado permitió reenviar el correo al cliente.');
+  }
+  const notifiedBoardResponse = await api(
+    `/api/shipments?search=${encodeURIComponent(completed.operationCode)}&guide=all&page=1&pageSize=20`,
+    adminCookie,
+  );
+  expectStatus(notifiedBoardResponse, 200, 'Panel de envíos notificado');
+  const notifiedBoard = (await notifiedBoardResponse.json()) as {
+    data: Array<{ shipment: { notifiedAt: string | null } | null }>;
+  };
+  if (!notifiedBoard.data[0]?.shipment?.notifiedAt) {
+    throw new Error('El panel de Envíos no reflejó la notificación al cliente.');
   }
   const shipmentUpdateResponse = await api(
     `/api/orders/${completed.id}/shipment`,
@@ -1316,7 +1359,7 @@ try {
     {
       method: 'PUT',
       body: JSON.stringify({
-        carrier: 'Transportadora Smoke',
+        carrier: 'Coordinadora',
         trackingNumber: `TRACK-${runId}`,
         status: 'IN_TRANSIT',
         note: 'Paquete entregado a la transportadora.',
@@ -1343,7 +1386,7 @@ try {
   );
   if (
     !transitComment ||
-    transitComment.comment.includes('Transportadora Smoke') ||
+    transitComment.comment.includes('Coordinadora') ||
     transitComment.comment.includes('Número de Guía') ||
     !transitComment.comment.includes('Paquete entregado a la transportadora.') ||
     transitComment.comment.includes('Nota:')
@@ -1352,7 +1395,7 @@ try {
       'La novedad de tránsito repitió la guía o la transportadora, o perdió la nota.',
     );
   }
-  // El correo de despacho sale solo al entrar en Despachado: los estados siguientes no lo repiten.
+  // El aviso al cliente es manual: los cambios de estado posteriores no lo repiten.
   if (
     transitComments.data.filter(({ comment }) =>
       comment.includes('Se han enviado los detalles del envío al correo registrado del cliente.'),
@@ -1383,7 +1426,7 @@ try {
   const regressionResponse = await api(`/api/orders/${completed.id}/shipment`, logisticsCookie, {
     method: 'PUT',
     body: JSON.stringify({
-      carrier: 'Transportadora Smoke',
+      carrier: 'Coordinadora',
       trackingNumber: `TRACK-${runId}`,
       status: 'PREPARING',
       note: null,

@@ -31,6 +31,9 @@ export function useRealtimeUpdates() {
       orderRefreshTimer = window.setTimeout(() => {
         orderRefreshTimer = undefined;
         void queryClient.invalidateQueries({ queryKey: ['orders'] });
+        // El panel de Envíos se alimenta de las mismas operaciones: una notificación enviada por
+        // otro usuario también debe deshabilitar allí la acción «Notificar».
+        void queryClient.invalidateQueries({ queryKey: ['shipments'] });
       }, 300);
     };
     const refreshNotifications = (notification: {
