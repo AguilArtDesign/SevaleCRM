@@ -225,18 +225,9 @@ try {
   ) {
     throw new Error('La actualización modificó campos incorrectos o alteró WooCommerce.');
   }
-  if ((await prisma.notification.count({ where: { productId: product.id } })) !== 1) {
-    throw new Error('La actualización de Siigo no creó una única notificación consolidada.');
-  }
-  const updateNotification = await prisma.notification.findFirstOrThrow({
-    where: { productId: product.id },
-  });
-  if (
-    updateNotification.type !== 'SIIGO_PRODUCT_UPDATED' ||
-    updateNotification.title !== 'Producto actualizado' ||
-    updateNotification.message !== 'Producto webhook n8n'
-  ) {
-    throw new Error('La notificación de Siigo no conservó el formato o los cambios esperados.');
+  // La actualización de inventario ya no llena la campana: el rastro queda en la ficha del producto.
+  if ((await prisma.notification.count({ where: { productId: product.id } })) !== 0) {
+    throw new Error('La actualización de Siigo creó una notificación que ya no corresponde.');
   }
 
   const matchingPayload = {
@@ -275,20 +266,9 @@ try {
   }
   if (
     (await prisma.notification.count({ where: { productId: product.id } })) !==
-    notificationsBeforeUnchanged + 1
+    notificationsBeforeUnchanged
   ) {
-    throw new Error('La sincronización confirmada no creó su notificación informativa.');
-  }
-  const syncConfirmationNotification = await prisma.notification.findFirstOrThrow({
-    where: { productId: product.id },
-    orderBy: { id: 'desc' },
-  });
-  if (
-    syncConfirmationNotification.type !== 'SIIGO_PRODUCT_UPDATED' ||
-    syncConfirmationNotification.title !== 'Producto actualizado' ||
-    syncConfirmationNotification.message !== 'Producto webhook n8n'
-  ) {
-    throw new Error('La notificación de sincronización confirmada no tiene el formato esperado.');
+    throw new Error('La actualización o la sincronización confirmada crearon una notificación.');
   }
 
   expectStatus(

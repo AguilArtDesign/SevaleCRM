@@ -337,7 +337,7 @@ PATCH /api/notifications/:id/read
 PATCH /api/notifications/read-all
 ```
 
-La campana de inventario solo avisa las actualizaciones que envía n8n: cada payload crea una notificación cuando cambia el stock, un precio o el estado de sincronización. Vincular un producto o refrescar su enlace a mano no genera avisos; esos movimientos quedan en la ficha del producto. Si los valores recibidos son idénticos, solo se actualiza `last_check_at`: no se genera una notificación falsa. Después de persistir cada notificación, Socket.IO emite `notification.created` y los usuarios conectados reciben un toast HeroUI.
+La campana solo anuncia clientes nuevos, pedidos nuevos y menciones en comentarios. Las actualizaciones de inventario que envía n8n no crean notificaciones: el volumen diario de sincronizaciones llenaba la campana de avisos repetidos, y esos cambios ya quedan en la ficha del producto y en los eventos en vivo del inventario. Después de persistir cada notificación, Socket.IO emite `notification.created` y los usuarios conectados reciben un toast HeroUI.
 
 ## Pedidos y cupones
 

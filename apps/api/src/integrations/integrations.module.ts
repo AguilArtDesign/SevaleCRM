@@ -13,10 +13,9 @@ import { SiigoWebhookController } from './n8n/siigo-webhook.controller.js';
 import { SiigoWebhookRepository } from './n8n/siigo-webhook.repository.js';
 import { SiigoWebhookService } from './n8n/siigo-webhook.service.js';
 import { RealtimeModule } from '../realtime/realtime.module.js';
-import { NotificationsModule } from '../notifications/notifications.module.js';
 
 @Module({
-  imports: [RealtimeModule, NotificationsModule],
+  imports: [RealtimeModule],
   controllers: [IntegrationsController, SiigoWebhookController],
   providers: [
     SiigoTokenRepository,

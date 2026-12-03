@@ -877,11 +877,6 @@ select {
   gap: 0.4rem;
 }
 
-.notification-siigo-chip {
-  color: var(--siigo-text);
-  background: var(--siigo-bg);
-}
-
 .notification-item strong {
   color: var(--foreground);
   font-size: 0.9rem;

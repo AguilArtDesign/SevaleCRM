@@ -1,8 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { rolePermissions, roles, type Permission } from '@sevale/permissions';
 import type { NotificationListQuery } from '@sevale/validation';
-import type { Product } from '../generated/prisma/client.js';
-import { RealtimeGateway, type ProductUpdateChanges } from '../realtime/realtime.gateway.js';
+import { RealtimeGateway } from '../realtime/realtime.gateway.js';
 import { NotificationsRepository } from './notifications.repository.js';
 
 function permissionsFor(role: unknown): readonly Permission[] {
@@ -84,31 +83,6 @@ export class NotificationsService {
   async markAllRead(userId: string, role: unknown) {
     const updated = await this.repository.markAllRead(userId, permissionsFor(role));
     return { success: true, updated };
-  }
-
-  /**
-   * Solo la actualización que llega desde n8n avisa: es el único canal que confirma stock y precios
-   * contra Siigo y la tienda. Vincular o refrescar el enlace a mano queda en el propio producto y no
-   * llena la campana.
-   */
-  createSiigoProductUpdate(product: Product, changes: ProductUpdateChanges, syncConfirmed = false) {
-    if (
-      !changes.stock &&
-      !changes.priceCop &&
-      !changes.priceUsd &&
-      !changes.priceMxn &&
-      !changes.priceEur &&
-      !syncConfirmed
-    ) {
-      return null;
-    }
-
-    return this.create({
-      type: 'SIIGO_PRODUCT_UPDATED',
-      title: 'Producto actualizado',
-      message: product.productName,
-      productId: product.id,
-    });
   }
 
   /**

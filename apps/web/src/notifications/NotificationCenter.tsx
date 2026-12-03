@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Avatar, Button, Popover, Skeleton, Tabs } from '@heroui/react';
 import { Bell, Boxes3, Check, CheckDouble, ShoppingCart } from '@gravity-ui/icons';
-import { Chip } from '../components/Chip';
 import { ProductImage } from '../components/ProductImage';
 import { customerAvatarStyle, customerInitials } from '../customers/presentation';
 import { userAvatarGradient, userAvatarSeed, userInitials } from '../users/presentation';
@@ -26,9 +25,6 @@ function capitalize(value: string) {
 }
 
 function notificationDescription(notification: NotificationRecord) {
-  if (notification.type === 'SIIGO_PRODUCT_UPDATED') {
-    return notification.message || notification.product?.productName || '';
-  }
   // Los avisos de pedido anteriores a la reducción guardaron solo el código en el mensaje; el
   // cliente sigue estando en la operación, así que se muestra en vez de dejar la fila a medias.
   const order = notification.orderOperation;
@@ -78,7 +74,7 @@ export function NotificationCenter() {
           <strong>{status === 'unread' ? 'Todo está al día' : 'Sin notificaciones leídas'}</strong>
           <span>
             {status === 'unread'
-              ? 'Los clientes y pedidos nuevos, y las novedades del inventario, aparecerán aquí.'
+              ? 'Los clientes y pedidos nuevos, y las menciones en comentarios, aparecerán aquí.'
               : 'Las notificaciones que marques como leídas aparecerán aquí.'}
           </span>
         </div>
@@ -93,8 +89,7 @@ export function NotificationCenter() {
               <span className="notification-dot" aria-hidden="true" />
               {/* El avatar es el de quien hizo la acción: es a quien nombra el mensaje y así la
                   misma persona sale del mismo color aquí, en el sidebar y en Usuarios. Un pedido
-                  que trajo la tienda no tiene autor, y uno de inventario no tiene persona: cada uno
-                  conserva su propio icono. */}
+                  que trajo la tienda no tiene autor y conserva su propio icono. */}
               {actor ? (
                 <Avatar size="md" className="notification-customer-avatar" aria-hidden="true">
                   <Avatar.Fallback
@@ -129,21 +124,6 @@ export function NotificationCenter() {
               <div className="notification-copy">
                 <div className="notification-title-row">
                   <strong>{notification.title}</strong>
-                  {notification.type === 'SIIGO_PRODUCT_UPDATED' && (
-                    <>
-                      <Chip className="notification-siigo-chip" color="default">
-                        Siigo
-                      </Chip>
-                      {notification.product?.store && (
-                        <Chip
-                          className={`inventory-store-chip-${notification.product.store.toLowerCase()}`}
-                          color="default"
-                        >
-                          {notification.product.store === 'PALI' ? 'Pali' : 'Seratus'}
-                        </Chip>
-                      )}
-                    </>
-                  )}
                 </div>
                 <p>{notificationDescription(notification)}</p>
                 <time dateTime={notification.createdAt}>

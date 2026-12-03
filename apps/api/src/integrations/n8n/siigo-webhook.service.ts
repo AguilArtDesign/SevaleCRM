@@ -4,7 +4,6 @@ import { displayWarehouses, parseWarehouseSnapshot } from '../../common/product-
 import type { Product, SyncStatus } from '../../generated/prisma/client.js';
 import { SiigoWebhookRepository } from './siigo-webhook.repository.js';
 import { RealtimeGateway } from '../../realtime/realtime.gateway.js';
-import { NotificationsService } from '../../notifications/notifications.service.js';
 import { decimalOrNull, pricesAndStockMatch } from '../../inventory/product-prices.js';
 
 type NumericChange = { previous: number | null; current: number | null } | null;
@@ -54,7 +53,6 @@ export class SiigoWebhookService {
   constructor(
     private readonly repository: SiigoWebhookRepository,
     private readonly realtime: RealtimeGateway,
-    private readonly notifications: NotificationsService,
   ) {}
 
   async findProduct({ siigo_id }: SiigoProductLookupQuery) {
@@ -151,11 +149,9 @@ export class SiigoWebhookService {
           ? null
           : { previous: previous.syncStatus, current: syncStatus },
     };
-    await this.notifications.createSiigoProductUpdate(
-      updated,
-      changes,
-      input.woo_sync?.success === true,
-    );
+    // La actualización de inventario no avisa en la campana: un día de muchas sincronizaciones
+    // llenaría el panel de avisos repetidos. El cambio se ve en la ficha del producto y en los
+    // eventos en vivo del inventario.
     this.realtime.emitProductUpdated(updated, changes);
 
     return {
