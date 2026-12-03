@@ -730,7 +730,10 @@ export const updateShipmentSchema = z
       .nullish()
       .transform((value) => value || null),
     note: z
-      .union([z.string().trim().max(2_000), z.null(), z.undefined()])
+      .string()
+      .trim()
+      .max(2_000)
+      .nullish()
       .transform((value) => value || null),
   })
   .strict()

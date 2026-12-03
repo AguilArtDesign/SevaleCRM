@@ -158,6 +158,8 @@ export type ShipmentUpdateResult =
       operation: OrderOperationDetail;
       /** El envío acaba de entrar en «Despachado»: es cuando se avisa al cliente por correo. */
       dispatched: boolean;
+      /** Hubo un cambio real; repetir el mismo guardado no deja eventos ni comentarios. */
+      changed: boolean;
     };
 
 const shipmentSyncJobInclude = {
@@ -644,11 +646,24 @@ export class OrdersRepository {
         where: { operationId },
         select: { carrier: true, trackingNumber: true, status: true },
       });
+      const carrierChanged = existingShipment
+        ? (input.carrier ?? '').trim() !== (existingShipment.carrier ?? '').trim()
+        : false;
+      const guideChanged = existingShipment
+        ? (input.trackingNumber ?? '') !== (existingShipment.trackingNumber ?? '')
+        : false;
+      const statusChanged = existingShipment
+        ? (input.status ?? '').trim() !== (existingShipment.status ?? '').trim()
+        : true;
+      // Guardar de nuevo los mismos datos no debe dejar otro evento ni otro comentario: pasa cuando
+      // logística pulsa «Actualizar envío» varias veces sin cambiar nada. Una nota nueva sí cuenta.
+      const unchanged =
+        existingShipment !== null &&
+        !carrierChanged &&
+        !guideChanged &&
+        !statusChanged &&
+        !input.note;
       if (existingShipment) {
-        const carrierChanged =
-          (input.carrier ?? '').trim() !== (existingShipment.carrier ?? '').trim();
-        const guideChanged =
-          (input.trackingNumber ?? '') !== (existingShipment.trackingNumber ?? '');
         if (
           (isInternalDispatch(existingShipment.carrier) && carrierChanged) ||
           (existingShipment.carrier &&
@@ -667,6 +682,13 @@ export class OrdersRepository {
         !canSetShipmentStatus(existingShipment.status, input.status)
       ) {
         return { outcome: 'STATUS_REGRESSION' };
+      }
+      if (unchanged) {
+        const current = await transaction.orderOperation.findUniqueOrThrow({
+          where: { id: operationId },
+          include: orderDetailInclude,
+        });
+        return { outcome: 'UPDATED', operation: current, dispatched: false, changed: false };
       }
 
       const shipment = await transaction.shipment.upsert({
@@ -746,7 +768,7 @@ export class OrdersRepository {
       const dispatched =
         input.status?.trim().toUpperCase() === 'DISPATCHED' &&
         (existingShipment === null || previousStatus === 'PREPARING');
-      return { outcome: 'UPDATED', operation: updated, dispatched };
+      return { outcome: 'UPDATED', operation: updated, dispatched, changed: true };
     });
   }
 

@@ -755,7 +755,8 @@ export class OrdersService {
     // el aviso al cliente.
     if (result.dispatched) await this.sendShipmentEmail(result.operation, actorId);
     const shipmentId = result.operation.shipment?.id;
-    if (shipmentId) await this.shipmentSync.synchronize(shipmentId);
+    // Un guardado idéntico no cambia el envío: no hay nada que volver a sincronizar con las tiendas.
+    if (result.changed && shipmentId) await this.shipmentSync.synchronize(shipmentId);
     const updated = await this.orders.detail(id);
     if (!updated)
       throw businessError(NotFoundException, 'ORDER_NOT_FOUND', 'La operación no existe.');

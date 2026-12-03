@@ -13,11 +13,35 @@ import { Select } from '../components/Select';
 import { Textarea } from '../components/Textarea';
 import { useTheme } from '../theme/ThemeProvider';
 import type { OrderDetailRecord } from './api';
-import {
-  DEFAULT_SHIPMENT_CARRIER,
-  findShipmentCarrier,
-  shipmentCarrierCatalog,
-} from './shipmentCarriers';
+import { findShipmentCarrier, shipmentCarrierCatalog } from './shipmentCarriers';
+
+/**
+ * Payload del envío. «Preparando» no debe inventar transportadora ni guía: solo reenvía lo que ya
+ * estuviera guardado. La regla vive fuera del componente para poder probarla sin montar el modal.
+ */
+export function buildShipmentPayload(input: {
+  savedCarrier: string | null;
+  savedTracking: string | null;
+  lockedCarrier: string | null;
+  lockedTracking: string | null;
+  carrier: string;
+  trackingNumber: string;
+  status: string;
+  note: string;
+}): UpdateShipmentInput {
+  const isPreparing = input.status.trim().toUpperCase() === 'PREPARING';
+  const isInternal = isInternalDispatch(input.carrier);
+  return {
+    carrier: isPreparing ? input.savedCarrier : (input.lockedCarrier ?? input.carrier) || null,
+    trackingNumber: isInternal
+      ? null
+      : isPreparing
+        ? input.savedTracking
+        : (input.lockedTracking ?? input.trackingNumber) || null,
+    status: isInternal ? null : input.status || null,
+    note: input.note || null,
+  };
+}
 
 /**
  * Asignación del envío. Lo usan el panel de Pedidos y el de Envíos, así que espera el detalle ya
@@ -47,11 +71,9 @@ export function ShipmentModal({
   useEffect(() => {
     const savedCarrier = order?.shipment?.carrier ?? '';
     setCarrier(
-      // Un envío nuevo arranca en Coordinadora; el existente conserva su transportadora, reconocida
-      // con o sin tildes para que el desplegable la muestre seleccionada.
-      order?.shipment
-        ? (findShipmentCarrier(savedCarrier)?.id ?? savedCarrier)
-        : DEFAULT_SHIPMENT_CARRIER,
+      // Un envío nuevo no preselecciona transportadora: se elige al despachar. El existente conserva
+      // la suya, reconocida con o sin tildes para que el desplegable la muestre seleccionada.
+      order?.shipment ? (findShipmentCarrier(savedCarrier)?.id ?? savedCarrier) : '',
     );
     setTrackingNumber(order?.shipment?.trackingNumber ?? '');
     // Un envío nuevo arranca en «Preparando»: es la reserva del pedido, todavía sin guía.
@@ -100,18 +122,18 @@ export function ShipmentModal({
     // Bloqueados, se reenvían los valores guardados tal cual: el desplegable muestra la
     // transportadora normalizada («Interrapidísimo»), pero la base puede tener otra grafía.
     const lockedShipment = isShipmentLocked ? order?.shipment : null;
-    // Mientras el envío está en Preparando solo se envían los datos que ya estuvieran guardados: no
-    // se inventa una transportadora ni una guía que todavía no existen.
-    const savedCarrier = isPreparing ? (order?.shipment?.carrier ?? null) : null;
-    const savedTracking = isPreparing ? (order?.shipment?.trackingNumber ?? null) : null;
-    void onSubmit({
-      carrier: (savedCarrier ?? lockedShipment?.carrier ?? carrier) || null,
-      trackingNumber: isInternal
-        ? null
-        : (savedTracking ?? lockedShipment?.trackingNumber ?? trackingNumber) || null,
-      status: isInternal ? null : status || null,
-      note: note || null,
-    });
+    void onSubmit(
+      buildShipmentPayload({
+        savedCarrier: order?.shipment?.carrier ?? null,
+        savedTracking: order?.shipment?.trackingNumber ?? null,
+        lockedCarrier: lockedShipment?.carrier ?? null,
+        lockedTracking: lockedShipment?.trackingNumber ?? null,
+        carrier,
+        trackingNumber,
+        status,
+        note,
+      }),
+    );
   };
 
   return (

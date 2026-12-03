@@ -1229,6 +1229,33 @@ try {
     throw new Error('La preparación del envío mencionó la guía o envió correo al cliente.');
   }
 
+  // Repetir el mismo guardado no deja otro evento ni otro comentario: logística puede pulsar
+  // «Actualizar envío» varias veces sin cambiar nada.
+  const repeatedPreparingResponse = await api(
+    `/api/orders/${completed.id}/shipment`,
+    logisticsCookie,
+    {
+      method: 'PUT',
+      body: JSON.stringify({ status: 'PREPARING' }),
+    },
+  );
+  expectStatus(repeatedPreparingResponse, 200, 'Guardado repetido de preparación');
+  const repeatedPreparing = (await repeatedPreparingResponse.json()) as {
+    shipment: { events: unknown[] };
+  };
+  const repeatedCommentsResponse = await api(`/api/orders/${completed.id}/comments`, adminCookie);
+  expectStatus(repeatedCommentsResponse, 200, 'Comentarios tras repetir la preparación');
+  const repeatedComments = (await repeatedCommentsResponse.json()) as {
+    data: Array<{ comment: string }>;
+  };
+  if (
+    repeatedPreparing.shipment.events.length !== 1 ||
+    repeatedComments.data.filter(({ comment }) => comment.includes('Se está preparando el pedido.'))
+      .length !== 1
+  ) {
+    throw new Error('Un guardado idéntico duplicó el evento o el comentario del envío.');
+  }
+
   // Al pasar a Despachado se piden transportadora y guía, y sale el correo al cliente.
   const dispatchResponse = await api(`/api/orders/${completed.id}/shipment`, logisticsCookie, {
     method: 'PUT',

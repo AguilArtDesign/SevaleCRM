@@ -18,8 +18,6 @@ export type ShipmentCarrier = {
   favicon: string;
 };
 
-export const DEFAULT_SHIPMENT_CARRIER = 'Coordinadora';
-
 export const shipmentCarrierCatalog: readonly ShipmentCarrier[] = [
   {
     id: 'Coordinadora',
