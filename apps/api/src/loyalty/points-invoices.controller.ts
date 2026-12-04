@@ -83,7 +83,10 @@ export class PointsInvoicesController {
 
   @Get('invoices/:id')
   detail(@Param('id') id: string, @Req() request: AuthenticatedRequest) {
-    return this.points.detail(parseInput(pointsInvoiceIdSchema, id), this.user(request));
+    return this.points.detailWithProducts(
+      parseInput(pointsInvoiceIdSchema, id),
+      this.user(request),
+    );
   }
 
   @Post('invoices/search')

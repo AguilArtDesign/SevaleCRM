@@ -533,6 +533,12 @@ Además del prefijo, cada usuario lleva su **código de punto de venta** de Punt
 
 Los puntos se calculan sobre el total original de la factura, sin redondear la cifra que se muestra: un peso por cada mil, con piso. `$110.999,99` son 110 puntos y `$999,99` son 0.
 
+### Detalle de la factura
+
+El nombre de la factura abre un detalle que muestra **solo lo que Siigo sabe de ella**: fecha, documento del cliente, comercial y total. El comercial es la cuenta del CRM que registró la factura —la misma persona que muestra la columna Comercial y que también puede haber elegido la acción **Acumular**—; el seller de Siigo se usa solo cuando la fila no tiene autor, porque varias cuentas comparten ese identificador. El estado de la acumulación, sus fechas, la aprobación y el diagnóstico no forman parte de esta vista: viven en la fila y en la acción **Acumular**.
+
+Debajo va la lista de productos de la factura. Cada `code` de Siigo es un SKU y se cruza con `products.sku` para mostrar el nombre del producto del inventario; si el SKU no está importado, la línea se muestra igual con la descripción de Siigo, en formato de título (`CACHETERO MARLON` → `Cachetero Marlon`) y conservando las tallas y referencias con dígitos. La lista no lleva miniaturas ni marca las líneas como «sin inventario»: la factura y el inventario no tienen por qué coincidir y el aviso confundía al comercial. Los productos se consultan al abrir el modal (`GET /api/points-colombia/invoices/:id`); si Siigo no responde, la ficha sigue visible y el modal avisa que no se pudieron cargar, con un botón para reintentar. Una factura UAT no existe en Siigo, así que solo muestra su ficha y una nota que lo explica.
+
 ### Errores del proveedor
 
 El comercial ve un mensaje corto —«El cliente no está registrado en Puntos Colombia.»— porque es lo que necesita para atender al cliente. Cuando el fallo viene de un rechazo del proveedor, ese mensaje ni siquiera reproduce su texto: se reduce a una frase según el estado —«No se pudo acumular los puntos.», «No se pudo confirmar la redención.»—. El texto técnico del proveedor se sigue guardando en la fila, junto con su `resultCode`, y es lo que alimenta el diagnóstico; sin él, distinguir dos motivos bajo el mismo código sería imposible.

@@ -167,6 +167,19 @@ export class PointsInvoicesRepository {
     });
   }
 
+  /**
+   * Productos del inventario para las líneas de una factura. El SKU de Siigo (`sku`) es único, así
+   * que una sola consulta basta; las líneas cuyo producto no esté importado quedan sin coincidencia
+   * y el panel las muestra igualmente con los datos de Siigo.
+   */
+  productsBySkus(skus: string[]) {
+    if (skus.length === 0) return Promise.resolve([]);
+    return this.prisma.product.findMany({
+      where: { sku: { in: skus } },
+      select: { sku: true, productName: true, imageUrl: true, store: true },
+    });
+  }
+
   create(data: Prisma.PointsInvoiceUncheckedCreateInput) {
     return this.prisma.pointsInvoice.create({ data, include: invoiceInclude });
   }

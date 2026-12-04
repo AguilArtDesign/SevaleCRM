@@ -21,7 +21,11 @@ import type {
   PointsUatInvoiceInput,
 } from '@sevale/validation';
 import { describePointsError } from '@sevale/shared';
-import { SiigoService, type SiigoInvoice } from '../integrations/siigo/siigo.service.js';
+import {
+  SiigoService,
+  type SiigoInvoice,
+  type SiigoInvoiceItem,
+} from '../integrations/siigo/siigo.service.js';
 import {
   IntegrationAuthenticationException,
   IntegrationRequestRejectedException,
@@ -218,6 +222,22 @@ function shortRevocationFailure(accrual: {
     : 'No se pudo anular los puntos.';
 }
 
+/**
+ * Producto del inventario que corresponde a una línea de la factura. Es solo la parte que el panel
+ * necesita para pintar la miniatura y el nombre; el precio y la cantidad salen de Siigo.
+ */
+export type PointsInvoiceProductView = {
+  sku: string;
+  productName: string;
+  imageUrl: string | null;
+  store: string;
+};
+
+/** Línea de la factura cruzada con el inventario local por SKU. */
+export type PointsInvoiceItemView = SiigoInvoiceItem & {
+  product: PointsInvoiceProductView | null;
+};
+
 function serializeBalance(balance: PointsBalance) {
   return {
     name: balance.name,
@@ -409,14 +429,57 @@ export class PointsInvoicesService {
    * comercial ve el mensaje corto, que es el que entiende.
    */
   async detail(id: number, user?: SessionUser) {
+    return (await this.invoicePayload(id, user)).payload;
+  }
+
+  /**
+   * Vista del modal de detalle: la factura y sus productos, cruzados con el inventario por SKU. Los
+   * productos solo se piden aquí; el listado y las respuestas de operación no consultan Siigo por
+   * una fila que nadie está mirando.
+   */
+  async detailWithProducts(id: number, user?: SessionUser) {
+    const { invoice, payload } = await this.invoicePayload(id, user);
+    return { ...payload, items: await this.invoiceItems(invoice) };
+  }
+
+  private async invoicePayload(id: number, user?: SessionUser) {
     const invoice = await this.invoices.detail(id);
     if (!invoice) throw new NotFoundException('La factura no existe en el panel.');
     const names = await this.sellerNames([invoice.sellerId]);
-    return serializeInvoice(
+    return {
       invoice,
-      invoice.sellerId === null ? null : (names.get(invoice.sellerId) ?? null),
-      { diagnosis: user?.role === 'ADMIN' },
-    );
+      payload: serializeInvoice(
+        invoice,
+        invoice.sellerId === null ? null : (names.get(invoice.sellerId) ?? null),
+        { diagnosis: user?.role === 'ADMIN' },
+      ),
+    };
+  }
+
+  /**
+   * Productos de la factura tal como están en Siigo, con su producto del inventario cuando el SKU
+   * coincide. Devuelve `null` si Siigo no responde: el modal sigue mostrando la factura y solo
+   * omite las líneas, en vez de convertirse en un error. Una factura UAT no existe en Siigo y su
+   * lista vacía no es un fallo.
+   */
+  private async invoiceItems(
+    invoice: PointsInvoiceWithAccrual,
+  ): Promise<PointsInvoiceItemView[] | null> {
+    if (invoice.source !== 'SIIGO') return [];
+    try {
+      const siigoInvoice = await this.siigo.findInvoiceByName(invoice.name);
+      if (!siigoInvoice) return null;
+      const codes = [...new Set(siigoInvoice.items.map((item) => item.code).filter(Boolean))];
+      const products = codes.length === 0 ? [] : await this.invoices.productsBySkus(codes);
+      const bySku = new Map(products.map((product) => [product.sku, product]));
+      return siigoInvoice.items.map((item) => ({
+        ...item,
+        product: bySku.get(item.code) ?? null,
+      }));
+    } catch {
+      this.logger.warn(`No se pudieron consultar los productos de ${invoice.name} en Siigo.`);
+      return null;
+    }
   }
 
   /**

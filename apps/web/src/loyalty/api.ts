@@ -65,6 +65,23 @@ export type PointsRedemptionRecord = {
 /** Fila del panel: una acumulación con su factura, o una redención sin factura todavía. */
 export type PointsPanelRow = (PointsInvoiceRecord & { kind: 'ACCRUAL' }) | PointsRedemptionRecord;
 
+/** Línea de la factura, con el producto del inventario cuando su SKU coincide. */
+export type PointsInvoiceItemRecord = {
+  code: string;
+  description: string;
+  quantity: number;
+  price: number;
+  /** Importe de la línea, no el unitario. */
+  total: number;
+  /** Nulo cuando el SKU no está importado: la línea se muestra igual, con la foto de respaldo. */
+  product: {
+    sku: string;
+    productName: string;
+    imageUrl: string | null;
+    store: 'SERATUS' | 'PALI';
+  } | null;
+};
+
 export type PointsInvoiceRecord = {
   id: number;
   source: 'SIIGO' | 'UAT_SEED';
@@ -82,6 +99,8 @@ export type PointsInvoiceRecord = {
   completedAt: string | null;
   createdBy: { id: string; name: string; email: string } | null;
   createdAt: string;
+  /** Solo lo trae el detalle; el listado no consulta Siigo. Nulo = no se pudo consultar. */
+  items?: PointsInvoiceItemRecord[] | null;
   accrual: {
     id: number;
     status: 'PROCESSING' | 'COMPLETED' | 'FAILED' | 'UNVERIFIED';

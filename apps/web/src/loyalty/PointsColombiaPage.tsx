@@ -52,7 +52,7 @@ import { Chip } from '../components/Chip';
 import { Input } from '../components/Input';
 import { getPaginationItems, Pagination } from '../components/Pagination';
 import { Select } from '../components/Select';
-import { formattedMoneyWithCode } from '../orders/presentation';
+import { formattedMoney, formattedMoneyWithCode } from '../orders/presentation';
 import { useCurrentUser } from '../users/useCurrentUser';
 import { PointsColombiaLogo } from './PointsColombiaLogo';
 import { PointsFeedback } from './PointsFeedback';
@@ -76,6 +76,7 @@ import {
   invoiceDate,
   pointsStatusFilters,
   redemptionStatusMeta,
+  siigoProductName,
   statusMeta,
   type PointsStatusFilter,
 } from './presentation';
@@ -1005,8 +1006,10 @@ export function PointsColombiaPage() {
 }
 
 /**
- * Histórico de la factura. La acumulación confirmada no se puede repetir, así que el resultado tiene
- * que quedar consultable: aprobación, saldo y el documento con el que se envió.
+ * Detalle de la factura. Muestra lo que sabe Siigo —fecha, documento, comercial, total y los
+ * productos—; el estado de la acumulación y sus fechas viven en la fila y sus acciones, no aquí.
+ * Los SKU se cruzan con el inventario para usar el nombre local; una línea que no está importada
+ * se muestra igual con la descripción de Siigo.
  */
 function InvoiceDetailModal({
   invoice,
@@ -1015,22 +1018,46 @@ function InvoiceDetailModal({
   invoice: PointsInvoiceRecord;
   onClose: () => void;
 }) {
-  const accrual = invoice.accrual;
-  const meta = statusMeta[invoice.status];
+  const isSiigo = invoice.source === 'SIIGO';
+  const itemsQuery = useQuery({
+    queryKey: ['points-invoice-products', invoice.id],
+    queryFn: () => pointsColombiaApi.detail(invoice.id),
+    enabled: isSiigo,
+    staleTime: 60_000,
+  });
+  const items = isSiigo ? itemsQuery.data?.items : [];
+  const loading = isSiigo && itemsQuery.isPending;
+  // `null` es «Siigo no respondió»; una lista vacía es una factura sin productos (o una UAT).
+  const unavailable = isSiigo && (itemsQuery.isError || items === null);
+  const count = items?.length || invoice.itemCount;
+  // El mismo comercial que muestra la tabla: la cuenta del CRM que registró la factura. El seller
+  // de Siigo se comparte entre varias cuentas, así que solo se usa cuando la fila no tiene autor.
+  const seller =
+    invoice.createdBy?.name ??
+    invoice.sellerName ??
+    (invoice.sellerId === null ? '—' : `Siigo #${invoice.sellerId}`);
 
   return (
     <Modal isOpen onOpenChange={(open) => !open && onClose()}>
       <Modal.Backdrop>
         <Modal.Container placement="center">
-          <Modal.Dialog className="siigo-quotation-modal">
+          <Modal.Dialog className="siigo-quotation-modal points-invoice-detail-modal">
             <Modal.CloseTrigger aria-label="Cerrar detalle" />
             <Modal.Header>
-              <div>
-                <Modal.Heading>Detalle de {invoice.name}</Modal.Heading>
-                <p className="siigo-quotation-subtitle">
-                  Resultado del último intento de acumulación
-                </p>
-              </div>
+              {/* La misma cabecera de «Agregar factura»: la marca de Siigo encabeza el modal,
+                  centrada, y debajo van el título y la factura concreta. */}
+              {isSiigo ? (
+                <div className="points-accrual-header">
+                  <img className="points-invoice-logo" src="/img/siigo.svg" alt="Siigo" />
+                  <Modal.Heading>Factura de venta</Modal.Heading>
+                  <p className="siigo-quotation-subtitle">Detalles de factura {invoice.name}</p>
+                </div>
+              ) : (
+                <div>
+                  <Modal.Heading>Factura de prueba</Modal.Heading>
+                  <p className="siigo-quotation-subtitle">Detalles de factura {invoice.name}</p>
+                </div>
+              )}
             </Modal.Header>
             <Modal.Body>
               <dl className="order-ticket-data siigo-quotation-meta">
@@ -1043,140 +1070,93 @@ function InvoiceDetailModal({
                   <dd>{invoice.customerIdentification}</dd>
                 </div>
                 <div>
-                  <dt>Seller de Siigo</dt>
-                  <dd>
-                    {invoice.sellerName ??
-                      (invoice.sellerId === null ? '—' : `Siigo #${invoice.sellerId}`)}
-                  </dd>
+                  <dt>Comercial</dt>
+                  <dd>{seller}</dd>
                 </div>
                 <div>
                   <dt>Total</dt>
                   <dd>{formattedMoneyWithCode(invoice.total, 'COP')}</dd>
                 </div>
-                <div>
-                  <dt>Productos</dt>
-                  <dd>{invoice.itemCount}</dd>
-                </div>
-                <div>
-                  <dt>Puntos</dt>
-                  <dd>
-                    <strong>{invoice.points}</strong>
-                  </dd>
-                </div>
-                <div>
-                  <dt>Estado</dt>
-                  <dd>
-                    <Chip color={meta.color}>{meta.label}</Chip>
-                  </dd>
-                </div>
-                <div>
-                  <dt>Origen</dt>
-                  <dd>{invoice.source === 'SIIGO' ? 'Siigo' : 'Prueba UAT'}</dd>
-                </div>
               </dl>
 
-              {accrual ? (
-                <dl className="order-ticket-data siigo-quotation-meta">
-                  <div>
-                    <dt>Puntos acreditados</dt>
-                    <dd>{accrual.pointsEarned ?? accrual.pointsRequested}</dd>
-                  </div>
-                  <div>
-                    <dt>Saldo después</dt>
-                    <dd>{accrual.pointsBalance === null ? '—' : `${accrual.pointsBalance} pts`}</dd>
-                  </div>
-                  <div>
-                    <dt>Equivalente</dt>
-                    <dd>
-                      {accrual.balanceValueInMoney === null
-                        ? '—'
-                        : formattedMoneyWithCode(accrual.balanceValueInMoney, 'COP')}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Aprobación</dt>
-                    <dd>{accrual.approbationNumber ?? '—'}</dd>
-                  </div>
-                  <div>
-                    <dt>Documento enviado</dt>
-                    <dd>
-                      {pointsDocumentLabel(accrual.documentType)} {accrual.documentNumber}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Registrado por</dt>
-                    <dd>{accrual.user.name}</dd>
-                  </div>
-                  <div>
-                    <dt>Fecha del intento</dt>
-                    <dd>{accrualTimestamp(accrual.createdAt)}</dd>
-                  </div>
-                  <div>
-                    <dt>Fecha de acumulación</dt>
-                    <dd>{accrual.completedAt ? accrualTimestamp(accrual.completedAt) : '—'}</dd>
-                  </div>
-                  {accrual.revocationStatus && (
-                    <>
-                      <div>
-                        <dt>Revocación</dt>
-                        <dd>
-                          <Chip
-                            color={
-                              accrual.revocationStatus === 'COMPLETED'
-                                ? 'default'
-                                : accrual.revocationStatus === 'PROCESSING'
-                                  ? 'warning'
-                                  : 'danger'
-                            }
-                          >
-                            {revocationLabels[accrual.revocationStatus]}
-                          </Chip>
-                        </dd>
-                      </div>
-                      <div>
-                        <dt>Revocado el</dt>
-                        <dd>{accrual.revokedAt ? accrualTimestamp(accrual.revokedAt) : '—'}</dd>
-                      </div>
-                      <div>
-                        <dt>Revocado por</dt>
-                        <dd>{accrual.revokedBy?.name ?? '—'}</dd>
-                      </div>
-                    </>
+              {isSiigo ? (
+                <section className="siigo-quotation-summary points-invoice-products">
+                  <header>
+                    <strong>Productos</strong>
+                    <span>
+                      {loading
+                        ? 'Consultando…'
+                        : `${count} ${count === 1 ? 'producto' : 'productos'}`}
+                    </span>
+                  </header>
+                  {loading && (
+                    <div className="points-invoice-products-state">
+                      <Spinner size="sm" />
+                      <span>Consultando productos en Siigo…</span>
+                    </div>
                   )}
-                </dl>
+                  {!loading && unavailable && (
+                    <div className="points-invoice-products-state">
+                      <span>No pudimos consultar los productos en Siigo.</span>
+                      <Button
+                        size="sm"
+                        variant="tertiary"
+                        onPress={() => void itemsQuery.refetch()}
+                      >
+                        Reintentar
+                      </Button>
+                    </div>
+                  )}
+                  {!loading && !unavailable && items?.length === 0 && (
+                    <div className="points-invoice-products-state">
+                      <span>La factura no tiene productos registrados.</span>
+                    </div>
+                  )}
+                  {!loading && !unavailable && items && items.length > 0 && (
+                    <Table className="siigo-quotation-table">
+                      <Table.Content aria-label={`Productos de ${invoice.name}`}>
+                        <Table.Header className="siigo-quotation-table-head">
+                          <Table.Column isRowHeader>Producto</Table.Column>
+                          <Table.Column>Cantidad</Table.Column>
+                          <Table.Column>Total</Table.Column>
+                        </Table.Header>
+                        <Table.Body>
+                          {items.map((item, index) => (
+                            <Table.Row key={`${item.code}-${index}`}>
+                              <Table.Cell>
+                                <div className="siigo-quotation-item-copy">
+                                  <strong>
+                                    {item.product?.productName ||
+                                      (item.description
+                                        ? siigoProductName(item.description)
+                                        : 'Producto sin descripción')}
+                                  </strong>
+                                  <span>{item.code || '—'}</span>
+                                </div>
+                              </Table.Cell>
+                              <Table.Cell>
+                                <span className="siigo-quotation-item-qty">{item.quantity}</span>
+                              </Table.Cell>
+                              <Table.Cell>
+                                <div className="siigo-quotation-amount">
+                                  {/* La factura está en COP; el código se omite en la línea para
+                                      que el importe no se parta en pantallas estrechas. */}
+                                  <span>{formattedMoney(String(item.total), 'COP')}</span>
+                                </div>
+                              </Table.Cell>
+                            </Table.Row>
+                          ))}
+                        </Table.Body>
+                      </Table.Content>
+                    </Table>
+                  )}
+                </section>
               ) : (
                 <p className="siigo-quotation-subtitle">
-                  La factura aún no tiene ningún intento de acumulación.
+                  Esta factura existe solo en el CRM para ensayar la acumulación; no se consulta en
+                  Siigo.
                 </p>
               )}
-
-              {accrual?.errorMessage && (
-                <Alert status="danger">
-                  <Alert.Content>
-                    <Alert.Description>{accrual.errorMessage}</Alert.Description>
-                  </Alert.Content>
-                </Alert>
-              )}
-              <PointsErrorDiagnosisBox
-                label="Diagnóstico de la acumulación"
-                diagnosis={accrual?.diagnosis ?? null}
-                code={accrual?.errorCode}
-                message={accrual?.errorMessage}
-              />
-              {/* Un fallo al anular no deshace los puntos: se muestra aparte del de acumulación. */}
-              {accrual?.revocationErrorMessage && (
-                <Alert status="danger">
-                  <Alert.Content>
-                    <Alert.Description>{accrual.revocationErrorMessage}</Alert.Description>
-                  </Alert.Content>
-                </Alert>
-              )}
-              <PointsErrorDiagnosisBox
-                label="Diagnóstico de la anulación"
-                diagnosis={accrual?.revocationDiagnosis ?? null}
-                code={accrual?.revocationErrorCode}
-                message={accrual?.revocationErrorMessage}
-              />
             </Modal.Body>
             <Modal.Footer>
               <Button variant="tertiary" onPress={onClose}>
@@ -1737,13 +1717,21 @@ function InvoiceSearchModal({
                   <SearchField.Group>
                     <SearchField.SearchIcon />
                     <SearchField.Input placeholder="789" inputMode="numeric" />
-                    <SearchField.ClearButton />
+                    {/* Mientras Siigo responde, el botón de limpiar no dice nada: lo sustituye
+                        el indicador de espera, igual que en las consultas de cliente. */}
+                    {searchMutation.isPending ? (
+                      <span className="points-search-loader">
+                        <Spinner color="current" size="sm" aria-label="Consultando la factura" />
+                      </span>
+                    ) : (
+                      <SearchField.ClearButton />
+                    )}
                   </SearchField.Group>
                 </SearchField>
               </div>
 
               {preview && (
-                <dl className="order-ticket-data">
+                <dl className="order-ticket-data siigo-quotation-meta points-invoice-search-preview">
                   <div>
                     <dt>Factura</dt>
                     <dd>{preview.invoice.name}</dd>
@@ -1773,14 +1761,10 @@ function InvoiceSearchModal({
                 </dl>
               )}
               {preview?.existingId && (
-                <Alert status="warning">
-                  <Alert.Content>
-                    <Alert.Description>
-                      Esta factura ya está registrada en el panel. Ábrela desde la tabla para
-                      acumular sus puntos, sin volver a agregarla.
-                    </Alert.Description>
-                  </Alert.Content>
-                </Alert>
+                <PointsFeedback tone="warning">
+                  Esta factura ya está registrada en el panel. Ábrela desde la tabla para acumular
+                  sus puntos, sin volver a agregarla.
+                </PointsFeedback>
               )}
             </Modal.Body>
             <Modal.Footer>
@@ -3647,12 +3631,27 @@ function AttachInvoiceModal({
               {error && <PointsFeedback>{error}</PointsFeedback>}
               <div className="customer-field">
                 <Label>Número de la factura</Label>
-                <Input
-                  variant="secondary"
+                {/* Mismo buscador que «Agregar factura»: lupa dentro del campo y, mientras se
+                    consulta en Siigo, el indicador de espera sustituye al botón de limpiar. */}
+                <SearchField
                   aria-label="Número de la factura"
                   value={number}
-                  onChange={(event) => setNumber(event.target.value)}
-                />
+                  variant="secondary"
+                  onChange={setNumber}
+                  onSubmit={() => number.trim() && !attach.isPending && attach.mutate()}
+                >
+                  <SearchField.Group>
+                    <SearchField.SearchIcon />
+                    <SearchField.Input placeholder="789" inputMode="numeric" />
+                    {attach.isPending ? (
+                      <span className="points-search-loader">
+                        <Spinner color="current" size="sm" aria-label="Asociando la factura" />
+                      </span>
+                    ) : (
+                      <SearchField.ClearButton />
+                    )}
+                  </SearchField.Group>
+                </SearchField>
               </div>
               {isAdmin && (
                 <div className="customer-field">

@@ -5702,7 +5702,8 @@ select {
 /* La cabecera repite la distribución de «Redimir Puntos» —logotipo centrado, título y contexto
    debajo—, así que el separador sobra igual que allí. */
 .siigo-quotation-modal.points-invoice-search-modal .modal__header,
-.siigo-quotation-modal.points-invoice-attach-modal .modal__header {
+.siigo-quotation-modal.points-invoice-attach-modal .modal__header,
+.siigo-quotation-modal.points-invoice-detail-modal .modal__header {
   border-bottom: 0;
 }
 
@@ -5906,6 +5907,12 @@ select {
   overflow-wrap: anywhere;
 }
 
+/* La ficha que aparece al consultar la factura necesita más aire respecto al campo del número:
+   con los 0.9rem de hueco del cuerpo y estos 0.6rem quedan 24 px. */
+.points-invoice-search-preview {
+  margin-top: 0.6rem;
+}
+
 .siigo-quotation-link {
   display: inline-flex;
   align-items: center;
@@ -6011,6 +6018,37 @@ select {
   color: var(--muted);
   font-size: 0.625rem;
   font-weight: 400;
+}
+
+/* Consulta de los productos: carga, error con reintento o factura sin líneas. */
+.points-invoice-products-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.9rem 0.7rem 1rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+/* En un modal estrecho la tabla no cabe a los anchos de la cotización: el importe se cortaba.
+   Se aprietan las columnas y el relleno; el nombre sigue quedándose con lo que sobre. */
+@media (max-width: 30rem) {
+  .points-invoice-products .siigo-quotation-table th,
+  .points-invoice-products .siigo-quotation-table td {
+    padding-inline: 0.4rem;
+  }
+
+  .points-invoice-products .siigo-quotation-table th:nth-child(2),
+  .points-invoice-products .siigo-quotation-table td:nth-child(2) {
+    width: 2.5rem;
+  }
+
+  .points-invoice-products .siigo-quotation-table th:nth-child(3),
+  .points-invoice-products .siigo-quotation-table td:nth-child(3) {
+    width: 5.5rem;
+  }
 }
 
 /* La fecha va bajo el nombre, como en el recibo del pedido: son dos datos del mismo hecho y no

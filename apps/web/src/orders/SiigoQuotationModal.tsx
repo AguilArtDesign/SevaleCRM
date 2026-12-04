@@ -234,9 +234,7 @@ export function SiigoQuotationModal({
                                 <Table.Cell>
                                   <div className="siigo-quotation-item-copy">
                                     <strong>{item.description}</strong>
-                                    <span>
-                                      {item.kind === 'SHIPPING' ? 'Envío' : `SKU ${item.code}`}
-                                    </span>
+                                    <span>{item.kind === 'SHIPPING' ? 'Envío' : item.code}</span>
                                   </div>
                                 </Table.Cell>
                                 <Table.Cell>

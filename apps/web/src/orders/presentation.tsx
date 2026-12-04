@@ -29,10 +29,10 @@ const wooStatusMeta: Record<
 };
 
 /**
- * Importe con el código de moneda al final, para totales donde la divisa no es obvia.
- * Intl separa el símbolo del importe con un espacio duro; el CRM los muestra pegados.
+ * Importe con el símbolo de su moneda, sin el código. Intl separa el símbolo del importe con un
+ * espacio duro; el CRM los muestra pegados.
  */
-export function formattedMoneyWithCode(value: string, currency: string): string {
+export function formattedMoney(value: string, currency: string): string {
   const parts = new Intl.NumberFormat('es-CO', {
     style: 'currency',
     currency,
@@ -47,7 +47,12 @@ export function formattedMoneyWithCode(value: string, currency: string): string 
     .map((part) => part.value)
     .join('');
 
-  return `${symbol}${amount} ${currency}`;
+  return `${symbol}${amount}`;
+}
+
+/** Importe con el código de moneda al final, para totales donde la divisa no es obvia. */
+export function formattedMoneyWithCode(value: string, currency: string): string {
+  return `${formattedMoney(value, currency)} ${currency}`;
 }
 
 /**

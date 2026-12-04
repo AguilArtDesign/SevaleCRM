@@ -77,6 +77,19 @@ export type SiigoQuotationReference = {
 };
 
 /**
+ * Línea de la factura tal como la devuelve Siigo. `code` es el SKU del producto en Siigo y es la
+ * clave con la que el panel cruza el inventario local; `total` es el importe de la línea, no el
+ * unitario.
+ */
+export type SiigoInvoiceItem = {
+  code: string;
+  description: string;
+  quantity: number;
+  price: number;
+  total: number;
+};
+
+/**
  * Factura de Siigo reducida a lo que el panel de Puntos Colombia necesita. `itemCount` es la
  * cantidad de líneas de `items`, no la suma de cantidades: es lo que muestra la tabla.
  */
@@ -89,6 +102,8 @@ export type SiigoInvoice = {
   total: number;
   customerIdentification: string;
   itemCount: number;
+  /** Productos vendidos. Una línea sin código ni descripción no aporta nada y se descarta. */
+  items: SiigoInvoiceItem[];
 };
 
 /**
@@ -257,6 +272,22 @@ function round(value: number, decimals: number): number {
   return Math.round((value + Number.EPSILON) * factor) / factor;
 }
 
+function normalizeInvoiceItem(payload: UnknownRecord): SiigoInvoiceItem | null {
+  const code = typeof payload.code === 'string' ? payload.code.trim() : '';
+  const description = typeof payload.description === 'string' ? payload.description.trim() : '';
+  // Sin código ni descripción la línea no se puede mostrar ni vincular con el inventario.
+  if (!code && !description) return null;
+  const quantity = finiteNumber(payload.quantity) ?? 0;
+  const price = finiteNumber(payload.price) ?? 0;
+  return {
+    code,
+    description,
+    quantity,
+    price,
+    total: finiteNumber(payload.total) ?? price * quantity,
+  };
+}
+
 /**
  * Valida la factura de Siigo y la reduce a lo que el panel usa. Un campo indispensable ausente es un
  * error de integración y no un dato a inventar: `seller` decide permisos y `total` decide los puntos.
@@ -270,7 +301,7 @@ function normalizeInvoice(payload: UnknownRecord): SiigoInvoice {
   const customer = isRecord(payload.customer) ? payload.customer : null;
   const identification =
     customer && typeof customer.identification === 'string' ? customer.identification.trim() : '';
-  const itemCount = Array.isArray(payload.items) ? payload.items.length : null;
+  const rawItems = Array.isArray(payload.items) ? payload.items : null;
   if (
     !id ||
     !name ||
@@ -279,11 +310,24 @@ function normalizeInvoice(payload: UnknownRecord): SiigoInvoice {
     total === null ||
     total <= 0 ||
     !identification ||
-    itemCount === null
+    rawItems === null
   ) {
     throw invalidIntegrationResponse('Siigo');
   }
-  return { id, name, date, sellerId, total, customerIdentification: identification, itemCount };
+  const items = rawItems
+    .filter(isRecord)
+    .map(normalizeInvoiceItem)
+    .filter((item): item is SiigoInvoiceItem => item !== null);
+  return {
+    id,
+    name,
+    date,
+    sellerId,
+    total,
+    customerIdentification: identification,
+    itemCount: rawItems.length,
+    items,
+  };
 }
 
 function safeSiigoPublicUrl(value: unknown): string | null {

@@ -313,6 +313,18 @@ const repository = {
         .map((user) => ({ sellerId: user.sellerId, name: user.name })),
     );
   },
+  productsBySkus(skus: string[]) {
+    return resolved(
+      skus
+        .filter((sku) => sku === 'SKU-1')
+        .map((sku) => ({
+          sku,
+          productName: 'Producto del inventario',
+          imageUrl: 'https://example.test/producto.webp',
+          store: 'SERATUS',
+        })),
+    );
+  },
   create(input: Record<string, unknown>) {
     const row = newRow({
       name: String(input.name),
@@ -438,7 +450,23 @@ const siigoCatalog = new Map<string, Record<string, unknown>>([
       sellerId: 820,
       total: new Prisma.Decimal('110999.99'),
       customerIdentification: '1011237867',
-      itemCount: 3,
+      itemCount: 2,
+      items: [
+        {
+          code: 'SKU-1',
+          description: 'Producto de la factura',
+          quantity: 2,
+          price: 500,
+          total: 1000,
+        },
+        {
+          code: 'SKU-SIN-INVENTARIO',
+          description: 'Otro producto',
+          quantity: 1,
+          price: 2000,
+          total: 2000,
+        },
+      ],
     },
   ],
   [
@@ -763,6 +791,20 @@ try {
     sellerNameRequests.length === 0,
     'Un vendedor que existe en el CRM no debe consultarse en Siigo.',
   );
+
+  // El detalle del panel cruza cada SKU con el inventario. Un SKU que no está importado no hace
+  // fallar la consulta: la línea se conserva y el panel usa la descripción y la foto de respaldo.
+  const withProducts = await service.detailWithProducts(registered.id);
+  assert(withProducts.items?.length === 2, 'El detalle debe traer los productos de Siigo.');
+  assert(
+    withProducts.items?.[0]?.product?.productName === 'Producto del inventario',
+    'Un SKU del inventario debe resolver el nombre del producto local.',
+  );
+  assert(
+    withProducts.items?.[1]?.product === null,
+    'Un SKU que no está en el inventario debe conservarse sin producto local.',
+  );
+
   const withUnknownSeller = await service.register(
     { number: '500', ownerId: 'user-commercial' },
     admin,

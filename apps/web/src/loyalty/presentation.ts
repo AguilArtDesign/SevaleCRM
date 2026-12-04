@@ -143,3 +143,29 @@ export function accrualTimestamp(value: string) {
     new Date(value),
   );
 }
+
+/**
+ * Siigo suele devolver la descripción del producto en mayúsculas. Cuando el SKU no está en el
+ * inventario el detalle usa esa descripción, pero como título: «CACHETERO MARLON» → «Cachetero
+ * Marlon». Una descripción que ya trae minúsculas viene escrita así a propósito y no se toca.
+ * Dentro de una palabra se respetan las referencias con dígitos («2XL», «13005») y los códigos
+ * cortos en mayúsculas («PA»), que perderían su significado si se convirtieran a título.
+ */
+export function siigoProductName(description: string): string {
+  if (description !== description.toLocaleUpperCase('es')) return description;
+  return description
+    .split(/(\s+)/)
+    .map((word) =>
+      word
+        .split('-')
+        .map((segment) => {
+          if (!segment || /\d/.test(segment)) return segment;
+          if (segment.length <= 3 && segment === segment.toLocaleUpperCase('es')) return segment;
+          return (
+            segment.charAt(0).toLocaleUpperCase('es') + segment.slice(1).toLocaleLowerCase('es')
+          );
+        })
+        .join('-'),
+    )
+    .join('');
+}
