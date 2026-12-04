@@ -180,6 +180,8 @@ type Row = {
   customerDocumentType: string | null;
   total: Prisma.Decimal;
   itemCount: number;
+  /** Snapshot de líneas; `null` en las facturas anteriores a la columna. */
+  items: Record<string, unknown>[] | null;
   points: number;
   status: string;
   completedAt: Date | null;
@@ -241,6 +243,8 @@ function newRow(input: {
   sellerId?: number;
   source?: string;
   points?: number;
+  /** Snapshot ya guardado; omitido equivale a una fila anterior a la columna. */
+  items?: Record<string, unknown>[] | null;
   /** Quién la registró en el CRM: es lo que decide la propiedad cuando el seller se comparte. */
   createdByUserId?: string;
 }): Row {
@@ -255,6 +259,7 @@ function newRow(input: {
     customerDocumentType: '2',
     total: new Prisma.Decimal(input.total),
     itemCount: 2,
+    items: input.items ?? null,
     points: input.points ?? pointsForTotal(new Prisma.Decimal(input.total)),
     status: input.status ?? 'PENDING',
     completedAt: null,
@@ -336,12 +341,19 @@ const repository = {
         })),
     );
   },
+  saveItems(id: number, items: Record<string, unknown>[]) {
+    const row = invoices.get(id);
+    if (row) row.items = items;
+    return resolved(row ?? null);
+  },
   create(input: Record<string, unknown>) {
     const row = newRow({
       name: String(input.name),
       siigoInvoiceId: (input.siigoInvoiceId as string | null) ?? null,
       total: String(input.total),
       points: Number(input.points),
+      // El snapshot viaja desde el servicio al registrar la factura.
+      items: Array.isArray(input.items) ? (input.items as Record<string, unknown>[]) : null,
       // El vendedor y el origen viajan desde el servicio: sin ellos la tabla no puede resolver el
       // nombre ni distinguir una factura de Siigo de una de prueba.
       sellerId: typeof input.sellerId === 'number' ? input.sellerId : undefined,
@@ -490,6 +502,15 @@ const siigoCatalog = new Map<string, Record<string, unknown>>([
       total: new Prisma.Decimal('999.00'),
       customerIdentification: '1011237867',
       itemCount: 1,
+      items: [
+        {
+          code: 'SKU-1',
+          description: 'Producto de la factura',
+          quantity: 1,
+          price: 999,
+          total: 999,
+        },
+      ],
     },
   ],
   [
@@ -502,12 +523,15 @@ const siigoCatalog = new Map<string, Record<string, unknown>>([
       total: new Prisma.Decimal('250000.00'),
       customerIdentification: '101123516',
       itemCount: 2,
+      items: [],
     },
   ],
 ]);
 
+let findInvoiceCalls = 0;
 const siigo = {
   findInvoiceByName(name: string) {
+    findInvoiceCalls += 1;
     return resolved(siigoCatalog.get(name) ?? null);
   },
   /** El nombre de un vendedor que no existe en el CRM se resuelve contra Siigo. */
@@ -806,8 +830,17 @@ try {
 
   // El detalle del panel cruza cada SKU con el inventario. Un SKU que no está importado no hace
   // fallar la consulta: la línea se conserva y el panel usa la descripción de Siigo.
+  assert(
+    invoices.get(registered.id)?.items?.length === 2,
+    'Registrar la factura debe guardar el snapshot de sus líneas.',
+  );
+  const callsBeforeSnapshot = findInvoiceCalls;
   const withProducts = await service.detailWithProducts(registered.id);
   assert(withProducts.items?.length === 2, 'El detalle debe traer los productos de Siigo.');
+  assert(
+    findInvoiceCalls === callsBeforeSnapshot,
+    'Con snapshot guardado el detalle no debe volver a consultar Siigo.',
+  );
   assert(
     withProducts.items?.[0]?.product?.productName === 'Producto del inventario',
     'Un SKU del inventario debe resolver el nombre del producto local.',
@@ -816,6 +849,24 @@ try {
     withProducts.items?.[1]?.product === null,
     'Un SKU que no está en el inventario debe conservarse sin producto local.',
   );
+
+  // Una factura anterior a la columna no tiene snapshot: se pide una vez a Siigo y queda guardado.
+  const legacy = newRow({ name: 'FV-1-100', siigoInvoiceId: 'siigo-100', total: '999.00' });
+  assert(invoices.get(legacy.id)?.items === null, 'La fila heredada empieza sin snapshot.');
+  const callsBeforeBackfill = findInvoiceCalls;
+  const backfilled = await service.detailWithProducts(legacy.id);
+  assert(backfilled.items?.length === 1, 'El primer detalle debe traer los productos de Siigo.');
+  assert(
+    findInvoiceCalls === callsBeforeBackfill + 1,
+    'El snapshot ausente se pide una sola vez a Siigo.',
+  );
+  assert(
+    invoices.get(legacy.id)?.items?.length === 1,
+    'La primera apertura debe guardar el snapshot.',
+  );
+  const callsAfterBackfill = findInvoiceCalls;
+  await service.detailWithProducts(legacy.id);
+  assert(findInvoiceCalls === callsAfterBackfill, 'El siguiente detalle debe usar el snapshot.');
 
   const withUnknownSeller = await service.register(
     { number: '500', ownerId: 'user-commercial' },

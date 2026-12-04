@@ -180,6 +180,14 @@ export class PointsInvoicesRepository {
     });
   }
 
+  /**
+   * Guarda el snapshot de líneas de la factura. Se escribe al registrar y, en las filas anteriores,
+   * la primera vez que se abre su detalle. Dos aperturas simultáneas escribirían lo mismo.
+   */
+  saveItems(id: number, items: Prisma.InputJsonValue) {
+    return this.prisma.pointsInvoice.update({ where: { id }, data: { items } });
+  }
+
   create(data: Prisma.PointsInvoiceUncheckedCreateInput) {
     return this.prisma.pointsInvoice.create({ data, include: invoiceInclude });
   }

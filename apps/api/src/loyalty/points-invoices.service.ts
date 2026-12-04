@@ -238,6 +238,31 @@ export type PointsInvoiceItemView = SiigoInvoiceItem & {
   product: PointsInvoiceProductView | null;
 };
 
+/**
+ * Líneas guardadas como JSON. Se validan al leer: una fila vieja o alterada no debe romper el
+ * detalle. Una lista inválida se trata como ausente y se vuelve a pedir a Siigo.
+ */
+function storedInvoiceItems(value: Prisma.JsonValue | null): SiigoInvoiceItem[] | null {
+  if (!Array.isArray(value)) return null;
+  const items: SiigoInvoiceItem[] = [];
+  for (const entry of value) {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) return null;
+    const record = entry as Record<string, unknown>;
+    const { code, description, quantity, price, total } = record;
+    if (
+      typeof code !== 'string' ||
+      typeof description !== 'string' ||
+      typeof quantity !== 'number' ||
+      typeof price !== 'number' ||
+      typeof total !== 'number'
+    ) {
+      return null;
+    }
+    items.push({ code, description, quantity, price, total });
+  }
+  return items;
+}
+
 function serializeBalance(balance: PointsBalance) {
   return {
     name: balance.name,
@@ -469,29 +494,43 @@ export class PointsInvoicesService {
   }
 
   /**
-   * Productos de la factura tal como están en Siigo, con su producto del inventario cuando el SKU
-   * coincide. Devuelve `null` si Siigo no responde: el modal sigue mostrando la factura y solo
-   * omite las líneas, en vez de convertirse en un error. Una factura UAT no existe en Siigo y su
-   * lista vacía no es un fallo.
+   * Productos de la factura: primero el snapshot guardado; si no lo hay —una fila anterior a la
+   * columna o con un JSON inválido— se consulta Siigo una vez y se guarda. Devuelve `null` si Siigo
+   * no responde: el modal sigue mostrando la factura y solo omite las líneas, en vez de convertirse
+   * en un error. Una factura UAT no existe en Siigo y su lista vacía no es un fallo.
    */
   private async invoiceItems(
     invoice: PointsInvoiceWithAccrual,
   ): Promise<PointsInvoiceItemView[] | null> {
     if (invoice.source !== 'SIIGO') return [];
+    const snapshot = storedInvoiceItems(invoice.items);
+    if (snapshot) return this.withInventoryProducts(snapshot);
     try {
       const siigoInvoice = await this.siigo.findInvoiceByName(invoice.name);
       if (!siigoInvoice) return null;
-      const codes = [...new Set(siigoInvoice.items.map((item) => item.code).filter(Boolean))];
-      const products = codes.length === 0 ? [] : await this.invoices.productsBySkus(codes);
-      const bySku = new Map(products.map((product) => [product.sku, product]));
-      return siigoInvoice.items.map((item) => ({
-        ...item,
-        product: bySku.get(item.code) ?? null,
-      }));
+      const items = await this.withInventoryProducts(siigoInvoice.items);
+      try {
+        await this.invoices.saveItems(invoice.id, siigoInvoice.items);
+      } catch {
+        // El snapshot es una optimización: si no se guarda, el detalle igual muestra las líneas.
+        this.logger.warn(`No se pudo guardar el snapshot de ${invoice.name}.`);
+      }
+      return items;
     } catch {
       this.logger.warn(`No se pudieron consultar los productos de ${invoice.name} en Siigo.`);
       return null;
     }
+  }
+
+  /** Completa cada línea con el producto del inventario cuyo SKU coincide. */
+  private async withInventoryProducts(items: SiigoInvoiceItem[]): Promise<PointsInvoiceItemView[]> {
+    const codes = [...new Set(items.map((item) => item.code).filter(Boolean))];
+    const products = codes.length === 0 ? [] : await this.invoices.productsBySkus(codes);
+    const bySku = new Map(products.map((product) => [product.sku, product]));
+    return items.map((item) => ({
+      ...item,
+      product: bySku.get(item.code) ?? null,
+    }));
   }
 
   /**
@@ -625,6 +664,9 @@ export class PointsInvoicesService {
       customerIdentification: invoice.customerIdentification,
       total: new Prisma.Decimal(invoice.total.toFixed(2)),
       itemCount: invoice.itemCount,
+      // Las líneas de una factura emitida no cambian: se guardan aquí para que el detalle no
+      // dependa de Siigo en cada apertura.
+      items: invoice.items,
       points,
       status: 'PENDING',
       createdByUserId: user.id,

@@ -1193,6 +1193,9 @@ model PointsInvoice {
   total                  Decimal             @db.Decimal(18, 2)
   /// Cantidad de líneas de `items`, no la suma de cantidades.
   itemCount              Int                 @map("item_count")
+  /// Snapshot de las líneas de Siigo. Una factura emitida no cambia: se guarda al registrar y las
+  /// filas anteriores lo obtienen de Siigo en la primera apertura del detalle.
+  items                  Json?
   /// Puntos que corresponden al total, calculados al registrar la factura.
   points                 Int
   status                 PointsInvoiceStatus @default(PENDING)
