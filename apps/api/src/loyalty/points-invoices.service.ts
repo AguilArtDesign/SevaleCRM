@@ -361,6 +361,13 @@ export class PointsInvoicesService {
   async list(query: PointsInvoiceListQuery, user: SessionUser) {
     const diagnosis = user.role === 'ADMIN';
     /**
+     * El comercial solo ve lo suyo: el filtro por comercial no se toma del navegador, se fuerza al
+     * usuario de la sesión. El administrador conserva el filtro opcional de la barra y, sin él, ve
+     * todo el panel.
+     */
+    const scopedQuery: PointsInvoiceListQuery =
+      user.role === 'ADMIN' ? query : { ...query, ownerId: user.id };
+    /**
      * El panel muestra dos operaciones distintas. Cada tabla aporta sus filas y se mezclan aquí: la
      * página no se puede pedir a una sola tabla porque una acumulación y una redención del mismo día
      * se alternan. Se piden las primeras `page × pageSize` de cada lado, ordenadas las dos por
@@ -372,12 +379,14 @@ export class PointsInvoicesService {
     const showsRedemptions = hasRedemptionStatus(query.status);
 
     const [invoiceRows, invoiceTotal, redemptionRows, redemptionTotal] = await Promise.all([
-      showsInvoices ? this.invoices.listSlice(invoiceWhere(query), take) : Promise.resolve([]),
-      showsInvoices ? this.invoices.count(invoiceWhere(query)) : Promise.resolve(0),
-      showsRedemptions
-        ? this.redemptions.listSlice(redemptionWhere(query), take)
+      showsInvoices
+        ? this.invoices.listSlice(invoiceWhere(scopedQuery), take)
         : Promise.resolve([]),
-      showsRedemptions ? this.redemptions.count(redemptionWhere(query)) : Promise.resolve(0),
+      showsInvoices ? this.invoices.count(invoiceWhere(scopedQuery)) : Promise.resolve(0),
+      showsRedemptions
+        ? this.redemptions.listSlice(redemptionWhere(scopedQuery), take)
+        : Promise.resolve([]),
+      showsRedemptions ? this.redemptions.count(redemptionWhere(scopedQuery)) : Promise.resolve(0),
     ]);
 
     const names = await this.sellerNames(invoiceRows.map((row) => row.sellerId));
@@ -445,6 +454,9 @@ export class PointsInvoicesService {
   private async invoicePayload(id: number, user?: SessionUser) {
     const invoice = await this.invoices.detail(id);
     if (!invoice) throw new NotFoundException('La factura no existe en el panel.');
+    // El listado ya está acotado al comercial, pero el detalle se puede pedir por id: aquí se
+    // vuelve a comprobar que la factura sea suya antes de devolverla.
+    if (user) this.assertOwned(invoice, user);
     const names = await this.sellerNames([invoice.sellerId]);
     return {
       invoice,

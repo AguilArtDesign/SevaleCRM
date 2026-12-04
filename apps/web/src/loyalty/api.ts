@@ -73,7 +73,7 @@ export type PointsInvoiceItemRecord = {
   price: number;
   /** Importe de la línea, no el unitario. */
   total: number;
-  /** Nulo cuando el SKU no está importado: la línea se muestra igual, con la foto de respaldo. */
+  /** Nulo cuando el SKU no está importado: la línea se muestra igual, con la descripción de Siigo. */
   product: {
     sku: string;
     productName: string;

@@ -104,7 +104,7 @@ function otpCountdown(seconds: number): string {
  */
 export function PointsColombiaPage() {
   const queryClient = useQueryClient();
-  const { user } = useCurrentUser();
+  const { user, isLoading: userLoading } = useCurrentUser();
   // Revocar es destructivo y tiene su propio permiso: el botón no se muestra si el rol no lo tiene,
   // así el usuario no descubre el límite con un 403.
   const canRevokePoints = Boolean(user && hasPermission(user.role, 'loyalty.revoke'));
@@ -121,6 +121,9 @@ export function PointsColombiaPage() {
   // El vendedor solo lo usa la administración: un comercial opera sus propias facturas y la columna
   // le repetiría su propio nombre en todas las filas.
   const isAdmin = user?.role === 'ADMIN';
+  // La columna Comercial no se renderiza para el comercial (ni mientras no se sabe el rol). Esperar
+  // a que cargue el usuario evita que la cabecera y las celdas cuenten columnas distintas.
+  const showsOwnerColumn = !userLoading && isAdmin;
   const [status, setStatus] = useState<PointsStatusFilter>('all');
   const [search, setSearch] = useState('');
   const [dateRange, setDateRange] = useState<DateRangeValue | null>(null);
@@ -171,6 +174,9 @@ export function PointsColombiaPage() {
   const prefixesQuery = useQuery({
     queryKey: ['points-colombia', 'prefixes'],
     queryFn: pointsColombiaApi.prefixes,
+    // Solo la administración elige a nombre de quién opera; el comercial usa su propio prefijo en
+    // el servidor y no necesita ver la lista de comerciales.
+    enabled: isAdmin,
     staleTime: 5 * 60_000,
   });
   const configQuery = useQuery({
@@ -264,7 +270,9 @@ export function PointsColombiaPage() {
               </ListBox>
             </Select.Popover>
           </Select>
-          {sellerOptions.length > 1 && (
+          {/* El comercial ya ve solo sus filas, así que el filtro por comercial no le sirve y
+              expondría los nombres de sus colegas. */}
+          {isAdmin && sellerOptions.length > 1 && (
             <Select
               aria-label="Filtrar por comercial"
               value={ownerId}
@@ -395,11 +403,10 @@ export function PointsColombiaPage() {
               <Table.Column isRowHeader>Factura</Table.Column>
               <Table.Column>Fecha</Table.Column>
               <Table.Column>Documento</Table.Column>
-              {/* La columna se renderiza siempre. Si dependiera de `isAdmin`, el número de columnas
-                  cambiaría mientras `useCurrentUser` carga: la cabecera tendría 8 y las filas 9, y
-                  HeroUI lanza «Cell count must match column count» y desmonta la pantalla. Por eso
-                  quien se condiciona es el contenido de la celda, no la columna. */}
-              <Table.Column>Comercial</Table.Column>
+              {/* Solo la administración ve de quién es cada operación. Cabecera y celdas usan el
+                  mismo `showsOwnerColumn` (que espera a que cargue el usuario), así el número de
+                  columnas y de celdas coincide siempre y HeroUI no desmonta la tabla. */}
+              {showsOwnerColumn && <Table.Column>Comercial</Table.Column>}
               <Table.Column>Total COP</Table.Column>
               <Table.Column>Puntos</Table.Column>
               <Table.Column>Estado</Table.Column>
@@ -457,7 +464,7 @@ export function PointsColombiaPage() {
                           <span>{pointsDocumentLabel(row.documentType)}</span>
                         </div>
                       </Table.Cell>
-                      <Table.Cell>{row.createdBy?.name ?? '—'}</Table.Cell>
+                      {showsOwnerColumn && <Table.Cell>{row.createdBy?.name ?? '—'}</Table.Cell>}
                       <Table.Cell>
                         {/* Un pago mixto muestra el total de la venta; la redención normal sigue
                             mostrando el importe que cubren los puntos. */}
@@ -663,12 +670,14 @@ export function PointsColombiaPage() {
                         {documentLabel && <span>{documentLabel}</span>}
                       </div>
                     </Table.Cell>
-                    <Table.Cell>
-                      {/* El comercial del CRM, no el seller de Siigo: varios comparten seller desde
-                          que el negocio cerró cuentas. Solo el nombre: el correo alargaba la columna
-                          y no hace falta para identificarlo en la tabla. */}
-                      {isAdmin ? (invoice.createdBy?.name ?? '—') : '—'}
-                    </Table.Cell>
+                    {showsOwnerColumn && (
+                      <Table.Cell>
+                        {/* El comercial del CRM, no el seller de Siigo: varios comparten seller desde
+                            que el negocio cerró cuentas. Solo el nombre: el correo alargaba la
+                            columna y no hace falta para identificarlo en la tabla. */}
+                        {invoice.createdBy?.name ?? '—'}
+                      </Table.Cell>
+                    )}
                     <Table.Cell>{formattedMoneyWithCode(invoice.total, 'COP')}</Table.Cell>
                     <Table.Cell>
                       {/* Revocado significa que los puntos se devolvieron: el número se tacha y se

@@ -268,7 +268,18 @@ function newRow(input: {
 
 const resolved = <T>(value: T): Promise<T> => Promise.resolve(value);
 
+/** El `where` que el servicio pidió a cada tabla; el repo simulado no filtra, solo lo captura. */
+let lastInvoiceListWhere: Record<string, unknown> | null = null;
+let lastRedemptionListWhere: Record<string, unknown> | null = null;
+
 const repository = {
+  listSlice(where: Record<string, unknown>) {
+    lastInvoiceListWhere = where;
+    return resolved([]);
+  },
+  count() {
+    return resolved(0);
+  },
   detail(id: number) {
     const row = invoices.get(id);
     if (!row) return resolved(null);
@@ -531,7 +542,8 @@ const tokens = {
 const puntos = new PuntosColombiaService(tokens);
 // Este smoke cubre la acumulación; el listado unido y la redención tienen el suyo.
 const redemptions = {
-  listSlice() {
+  listSlice(where: Record<string, unknown>) {
+    lastRedemptionListWhere = where;
     return resolved([]);
   },
   count() {
@@ -793,7 +805,7 @@ try {
   );
 
   // El detalle del panel cruza cada SKU con el inventario. Un SKU que no está importado no hace
-  // fallar la consulta: la línea se conserva y el panel usa la descripción y la foto de respaldo.
+  // fallar la consulta: la línea se conserva y el panel usa la descripción de Siigo.
   const withProducts = await service.detailWithProducts(registered.id);
   assert(withProducts.items?.length === 2, 'El detalle debe traer los productos de Siigo.');
   assert(
@@ -816,6 +828,40 @@ try {
   assert(
     sellerNameRequests.join(',') === '999',
     'Solo debe consultarse Siigo para el vendedor que no existe en el CRM.',
+  );
+
+  // El listado del comercial se acota a su usuario aunque el navegador pida otro comercial; el
+  // administrador conserva el filtro opcional y, sin él, no acota.
+  const listQuery = { search: '', status: 'all' as const, page: 1, pageSize: 20 };
+  await service.list({ ...listQuery, ownerId: 'user-admin' }, commercial);
+  assert(
+    (lastInvoiceListWhere as Record<string, unknown> | null)?.createdByUserId === 'user-commercial',
+    'El listado del comercial debe filtrarse por su propio usuario.',
+  );
+  assert(
+    JSON.stringify(lastRedemptionListWhere).includes('"createdByUserId":"user-commercial"'),
+    'Las redenciones del comercial también deben filtrarse por su propio usuario.',
+  );
+
+  await service.list(listQuery, admin);
+  assert(
+    (lastInvoiceListWhere as Record<string, unknown> | null)?.createdByUserId === undefined,
+    'El administrador debe ver las facturas de todos.',
+  );
+
+  // El detalle se puede pedir por id sin pasar por el listado: el comercial no debe abrir el de otro.
+  const foreignDetail = await rejects(
+    service.detail(withUnknownSeller.id, commercial),
+    'Un comercial no debe abrir el detalle de una factura ajena.',
+  );
+  assert(
+    businessCode(foreignDetail) === 'POINTS_INVOICE_NOT_OWNED',
+    'El detalle ajeno debe responder POINTS_INVOICE_NOT_OWNED.',
+  );
+  const adminDetail = await service.detail(withUnknownSeller.id, admin);
+  assert(
+    adminDetail.id === withUnknownSeller.id,
+    'El administrador debe abrir el detalle de cualquier factura.',
   );
 
   // Acumulación: la identidad del documento no basta, la cuenta se revalida antes de enviar.
@@ -922,6 +968,8 @@ try {
     name: 'FV-1-902',
     siigoInvoiceId: 'siigo-902',
     total: '900000.00',
+    // La factura es del comercial: el detalle solo deja revisarla a su dueño (o al administrador).
+    createdByUserId: 'user-commercial',
   });
   const blockedStatus = await rejects(
     service.accrue(blockedRow.id, { documentNumber: '700700700', documentType: '2' }, admin),
