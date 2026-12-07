@@ -3,8 +3,8 @@ import { Alert, Button, Label, ListBox, Modal, Spinner, TextField } from '@herou
 import { Trolley } from '@gravity-ui/icons';
 import {
   canSetShipmentStatus,
-  isInternalDispatch,
   isShipmentStatusCode,
+  isUntrackedDispatch,
   shipmentStatusCatalog,
 } from '@sevale/shared';
 import type { UpdateShipmentInput } from '@sevale/validation';
@@ -30,15 +30,15 @@ export function buildShipmentPayload(input: {
   note: string;
 }): UpdateShipmentInput {
   const isPreparing = input.status.trim().toUpperCase() === 'PREPARING';
-  const isInternal = isInternalDispatch(input.carrier);
+  const isUntracked = isUntrackedDispatch(input.carrier);
   return {
     carrier: isPreparing ? input.savedCarrier : (input.lockedCarrier ?? input.carrier) || null,
-    trackingNumber: isInternal
+    trackingNumber: isUntracked
       ? null
       : isPreparing
         ? input.savedTracking
         : (input.lockedTracking ?? input.trackingNumber) || null,
-    status: isInternal ? null : input.status || null,
+    status: isUntracked ? null : input.status || null,
     note: input.note || null,
   };
 }
@@ -93,15 +93,16 @@ export function ShipmentModal({
   const legacyCarrier = carrier && !activeCarrier ? carrier : null;
   /**
    * Con guía y transportadora ya guardadas, esos datos quedan bloqueados: logística solo cambia el
-   * estado y la nota. El despacho interno también queda bloqueado en su transportadora porque nace
-   * para entregarse en mano. El API aplica la misma regla aunque alguien llame el endpoint.
+   * estado y la nota. Los despachos interno y local también quedan bloqueados en su transportadora
+   * porque nacen para entregarse sin guía. El API aplica la misma regla aunque alguien llame el
+   * endpoint.
    */
   const isShipmentLocked = Boolean(
     order?.shipment?.carrier &&
-    (order.shipment.trackingNumber || isInternalDispatch(order.shipment.carrier)),
+    (order.shipment.trackingNumber || isUntrackedDispatch(order.shipment.carrier)),
   );
-  // El despacho interno no tiene guía ni estado: solo se ofrece la nota.
-  const isInternal = isInternalDispatch(carrier);
+  // Los despachos sin guía no tienen estado de envío: solo se ofrece la nota.
+  const isUntracked = isUntrackedDispatch(carrier);
   /**
    * «Preparando» reserva el pedido sin transportadora ni guía: esos datos se piden al despachar, que
    * es también cuando sale el correo al cliente. Los estados posteriores mantienen el formulario de
@@ -109,8 +110,8 @@ export function ShipmentModal({
    */
   const isPreparing = status.trim().toUpperCase() === 'PREPARING';
   const showCarrier = !isPreparing;
-  const showTracking = !isPreparing && !isInternal;
-  const showStatus = !isInternal;
+  const showTracking = !isPreparing && !isUntracked;
+  const showStatus = !isUntracked;
   // El envío no retrocede: solo se ofrecen el estado actual y los siguientes. Una novedad o una
   // devolución pueden corregirse a cualquier estado.
   const availableStatuses = shipmentStatusCatalog.filter((entry) =>

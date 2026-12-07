@@ -3,7 +3,12 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import nodemailer, { type Transporter } from 'nodemailer';
-import { buildShipmentEmail, type ShipmentEmailDetails } from './shipment-email.js';
+import {
+  buildLocalDispatchEmail,
+  buildShipmentEmail,
+  type LocalDispatchEmailDetails,
+  type ShipmentEmailDetails,
+} from './shipment-email.js';
 
 const DEVELOPMENT_OTP_PATH = fileURLToPath(
   new URL('../../../../.tmp/latest-otp.txt', import.meta.url),
@@ -90,17 +95,31 @@ export class MailService {
    * `.tmp/latest-shipment-email.html`; en producción, adjunta el encabezado como imagen incrustada
    * (`cid:`) para que se vea en el cliente de correo.
    */
-  async sendShipmentDetails(to: string, details: ShipmentEmailDetails): Promise<void> {
+  sendShipmentDetails(to: string, details: ShipmentEmailDetails): Promise<void> {
+    return this.deliverShipmentEmail(to, (headerSrc) => buildShipmentEmail(details, headerSrc));
+  }
+
+  /**
+   * Avisa al cliente que su pedido lo entregará un distribuidor local. Usa el mismo encabezado y
+   * pie del correo de envío, pero sin guía, estado ni botón de rastreo.
+   */
+  sendLocalDispatchDetails(to: string, details: LocalDispatchEmailDetails): Promise<void> {
+    return this.deliverShipmentEmail(to, (headerSrc) =>
+      buildLocalDispatchEmail(details, headerSrc),
+    );
+  }
+
+  private async deliverShipmentEmail(
+    to: string,
+    build: (headerSrc: string | null) => { subject: string; html: string; text: string },
+  ): Promise<void> {
     const header = await this.readShipmentHeader();
 
     if (!this.transporter || !this.from) {
       if (process.env.NODE_ENV !== 'production') {
         await mkdir(dirname(DEVELOPMENT_EMAIL_PATH), { recursive: true });
         if (header) await writeFile(DEVELOPMENT_EMAIL_HEADER_PATH, header);
-        const preview = buildShipmentEmail(
-          details,
-          header ? 'latest-shipment-email-header.png' : null,
-        );
+        const preview = build(header ? 'latest-shipment-email-header.png' : null);
         await writeFile(DEVELOPMENT_EMAIL_PATH, preview.html, {
           encoding: 'utf8',
           mode: 0o600,
@@ -113,7 +132,7 @@ export class MailService {
       throw new ServiceUnavailableException('El servicio de correo no está configurado.');
     }
 
-    const email = buildShipmentEmail(details, header ? 'cid:shipment-email-header' : null);
+    const email = build(header ? 'cid:shipment-email-header' : null);
     await this.transporter.sendMail({
       from: this.from,
       to,

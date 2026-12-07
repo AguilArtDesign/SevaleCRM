@@ -18,6 +18,7 @@ import type {
   UpdateOrderOperationInput,
 } from '@sevale/validation';
 import {
+  isLocalDispatch,
   isNotifiableShipmentCarrier,
   orderCurrency,
   resolveCouponType,
@@ -766,10 +767,10 @@ export class OrdersService {
   }
 
   /**
-   * Envía al cliente la transportadora, la guía y el estado del envío. Es una acción manual de
-   * logística: no sale al cambiar de estado. La marca `notifiedAt` se reserva antes de enviar para
-   * que dos peticiones simultáneas no manden dos correos; si el envío falla, se retira para poder
-   * reintentar.
+   * Envía al cliente la transportadora, la guía y el estado del envío, o el aviso de que un
+   * distribuidor local entregará el pedido. Es una acción manual de logística: no sale al cambiar
+   * de estado. La marca `notifiedAt` se reserva antes de enviar para que dos peticiones simultáneas
+   * no manden dos correos; si el envío falla, se retira para poder reintentar.
    */
   async notifyShipment(id: number, actorId: string) {
     const operation = await this.orders.detail(id);
@@ -777,7 +778,9 @@ export class OrdersService {
       throw businessError(NotFoundException, 'ORDER_NOT_FOUND', 'La operación no existe.');
     }
     const shipment = operation.shipment;
-    if (!shipment?.carrier || !shipment.trackingNumber) {
+    // El despacho local no lleva guía: con la transportadora basta para avisar al cliente.
+    const localDispatch = isLocalDispatch(shipment?.carrier);
+    if (!shipment?.carrier || (!shipment.trackingNumber && !localDispatch)) {
       throw businessError(
         BadRequestException,
         'SHIPMENT_NOT_READY',
@@ -788,7 +791,7 @@ export class OrdersService {
       throw businessError(
         BadRequestException,
         'SHIPMENT_CARRIER_NOT_NOTIFIABLE',
-        'Solo se puede notificar con Coordinadora, FedEx o Interrapidísimo.',
+        'Solo se puede notificar con Coordinadora, FedEx, Interrapidísimo o Despacho local.',
       );
     }
     if (shipment.notifiedAt) {
@@ -817,14 +820,20 @@ export class OrdersService {
     }
 
     try {
-      await this.mail.sendShipmentDetails(email, {
-        customerName: operation.customer.displayName,
-        carrier: shipment.carrier,
-        trackingNumber: shipment.trackingNumber,
-        statusLabel: resolveShipmentStatus(shipment.status).label,
-        trackingUrl:
-          resolveShipmentTracking(shipment.carrier, shipment.trackingNumber)?.url ?? null,
-      });
+      if (localDispatch) {
+        await this.mail.sendLocalDispatchDetails(email, {
+          customerName: operation.customer.displayName,
+        });
+      } else {
+        await this.mail.sendShipmentDetails(email, {
+          customerName: operation.customer.displayName,
+          carrier: shipment.carrier,
+          trackingNumber: shipment.trackingNumber!,
+          statusLabel: resolveShipmentStatus(shipment.status).label,
+          trackingUrl:
+            resolveShipmentTracking(shipment.carrier, shipment.trackingNumber)?.url ?? null,
+        });
+      }
     } catch (error) {
       await this.orders.releaseShipmentNotification(shipment.id, notifiedAt);
       this.logger.warn(

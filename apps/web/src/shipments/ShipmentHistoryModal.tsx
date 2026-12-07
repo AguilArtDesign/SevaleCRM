@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Modal, Spinner, TextField } from '@heroui/react';
 import { PaperPlane } from '@gravity-ui/icons';
-import { isInternalDispatch, resolveShipmentStatus } from '@sevale/shared';
+import { isUntrackedDispatch, resolveShipmentStatus } from '@sevale/shared';
 import { hasPermission } from '@sevale/permissions';
 import { Chip } from '../components/Chip';
 import { Textarea } from '../components/Textarea';
@@ -41,8 +41,8 @@ export function ShipmentHistoryModal({
   });
   const history = historyQuery.data;
   const shipment = history?.shipment ?? null;
-  // El despacho interno no tiene guía ni estado: esos campos se muestran como no aplicables.
-  const isInternal = isInternalDispatch(shipment?.carrier);
+  // Los despachos interno y local no tienen guía ni estado: se muestran como no aplicables.
+  const isUntracked = isUntrackedDispatch(shipment?.carrier);
 
   const addNote = useMutation({
     mutationFn: (value: string) => shipmentsApi.addNote(operationId, value),
@@ -95,13 +95,13 @@ export function ShipmentHistoryModal({
                     <div>
                       <dt>Número de guía</dt>
                       <dd>
-                        {isInternal ? 'No aplica' : shipment?.trackingNumber || 'Sin asignar'}
+                        {isUntracked ? 'No aplica' : shipment?.trackingNumber || 'Sin asignar'}
                       </dd>
                     </div>
                     <div>
                       <dt>Estado</dt>
                       <dd>
-                        {isInternal
+                        {isUntracked
                           ? 'No aplica'
                           : shipment?.status
                             ? resolveShipmentStatus(shipment.status).label
@@ -126,7 +126,7 @@ export function ShipmentHistoryModal({
                 <div className="shipment-history">
                   {shipment.events.map((event) => (
                     <div key={event.id}>
-                      {!isInternal && (
+                      {!isUntracked && (
                         <Chip color={resolveShipmentStatus(event.status).color}>
                           {resolveShipmentStatus(event.status).label}
                         </Chip>

@@ -1,4 +1,9 @@
-import { isInternalDispatch, isShipmentStatusCode, resolveShipmentStatus } from '@sevale/shared';
+import {
+  isLocalDispatch,
+  isShipmentStatusCode,
+  isUntrackedDispatch,
+  resolveShipmentStatus,
+} from '@sevale/shared';
 import type { UpdateShipmentInput } from '@sevale/validation';
 
 /**
@@ -17,12 +22,13 @@ const shipmentCommentActions = {
 
 export function buildShipmentComment(input: UpdateShipmentInput, isNewShipment: boolean): string {
   const note = input.note?.trim();
-  // El despacho interno no tiene transportadora, guía ni estado: solo cuenta que se registró o que
-  // se actualizó, y la nota si la hay.
-  if (isInternalDispatch(input.carrier)) {
+  // Los despachos interno y local no tienen guía ni estado: solo cuentan que se registraron o que
+  // se actualizaron, y la nota si la hay.
+  if (isUntrackedDispatch(input.carrier)) {
+    const kind = isLocalDispatch(input.carrier) ? 'local' : 'interno';
     const comment = isNewShipment
-      ? 'Se ha registrado un despacho interno.'
-      : 'Se ha actualizado el despacho interno.';
+      ? `Se ha registrado un despacho ${kind}.`
+      : `Se ha actualizado el despacho ${kind}.`;
     return note ? `${comment} ${note}` : comment;
   }
 

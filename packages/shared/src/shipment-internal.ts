@@ -5,6 +5,13 @@
  */
 export const INTERNAL_DISPATCH_CARRIER = 'Despacho interno';
 
+/**
+ * Despacho local: se entrega con uno de nuestros distribuidores locales. Se comporta como el
+ * despacho interno —sin guía ni estado, sin sincronización con WooCommerce—, pero sí admite avisar
+ * al cliente por correo desde el panel de Envíos.
+ */
+export const LOCAL_DISPATCH_CARRIER = 'Despacho local';
+
 const normalizeCarrierName = (value: string) =>
   value.trim().toLocaleLowerCase('es').normalize('NFD').replace(/[̀-ͯ]/g, '');
 
@@ -13,11 +20,30 @@ export function isInternalDispatch(carrier: string | null | undefined): boolean 
   return normalizeCarrierName(carrier ?? '') === normalizeCarrierName(INTERNAL_DISPATCH_CARRIER);
 }
 
+/** Reconoce el despacho local aunque el texto guardado venga con otra capitalización. */
+export function isLocalDispatch(carrier: string | null | undefined): boolean {
+  return normalizeCarrierName(carrier ?? '') === normalizeCarrierName(LOCAL_DISPATCH_CARRIER);
+}
+
 /**
- * Transportadoras con las que logística puede notificar al cliente la guía desde el panel de
- * Envíos. El despacho interno queda fuera: no tiene guía ni rastreo que enviar.
+ * Despachos sin guía ni estado: el interno y el local. Se guardan y se bloquean igual; la única
+ * diferencia es que el local sí se puede notificar al cliente.
  */
-export const NOTIFIABLE_SHIPMENT_CARRIERS = ['Coordinadora', 'FedEx', 'Interrapidísimo'] as const;
+export function isUntrackedDispatch(carrier: string | null | undefined): boolean {
+  return isInternalDispatch(carrier) || isLocalDispatch(carrier);
+}
+
+/**
+ * Transportadoras con las que logística puede notificar al cliente desde el panel de Envíos. Las
+ * tres transportadoras reales mandan la guía y el rastreo; el despacho local no tiene guía, pero
+ * su correo avisa que lo entregará un distribuidor local.
+ */
+export const NOTIFIABLE_SHIPMENT_CARRIERS = [
+  'Coordinadora',
+  'FedEx',
+  'Interrapidísimo',
+  LOCAL_DISPATCH_CARRIER,
+] as const;
 
 export function isNotifiableShipmentCarrier(carrier: string | null | undefined): boolean {
   const key = normalizeCarrierName(carrier ?? '');

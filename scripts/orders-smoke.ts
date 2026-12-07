@@ -4,6 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { hashPassword } from 'better-auth/crypto';
 import { AppModule } from '../apps/api/src/app.module.js';
+import { buildLocalDispatchEmail } from '../apps/api/src/auth/shipment-email.js';
 import { PrismaService } from '../apps/api/src/database/prisma.service.js';
 import { Role, Store } from '../apps/api/src/generated/prisma/client.js';
 import { OrdersRepository } from '../apps/api/src/orders/orders.repository.js';
@@ -1665,6 +1666,169 @@ try {
   ) {
     throw new Error('El despacho interno quedó en la cola de envíos sin guía.');
   }
+
+  // Despacho local: igual que el interno —sin guía, sin estado, sin sincronización—, pero sí
+  // permite notificar al cliente por correo, sin número de guía ni botón de rastreo.
+  const localResponse = await api('/api/orders', adminCookie, {
+    method: 'POST',
+    body: JSON.stringify(basePayload),
+  });
+  expectStatus(localResponse, 201, 'Creación para despacho local');
+  const localOperation = (await localResponse.json()) as {
+    id: number;
+    operationCode: string;
+  };
+  operationIds.push(localOperation.id);
+  const localFingerprint = `smoke-local-${runId}`;
+  const localQuotationClaim = await ordersRepository.claimSiigoQuotation(
+    localOperation.id,
+    localFingerprint,
+  );
+  if (localQuotationClaim.outcome !== 'CLAIMED') {
+    throw new Error('No se reservó la cotización del despacho local.');
+  }
+  await ordersRepository.markSiigoQuotationSynced(
+    localQuotationClaim.quotationId,
+    {
+      id: randomUUID(),
+      number: '997',
+      name: 'C-1-997',
+      publicUrl: 'https://publicview.siigo.com/document?data=smoke',
+      sellerId: '629',
+      exchangeRate: null,
+    },
+    localFingerprint,
+  );
+
+  const localShipmentResponse = await api(
+    `/api/orders/${localOperation.id}/shipment`,
+    logisticsCookie,
+    {
+      method: 'PUT',
+      body: JSON.stringify({
+        carrier: 'Despacho local',
+        note: 'Entrega con un distribuidor local.',
+      }),
+    },
+  );
+  expectStatus(localShipmentResponse, 200, 'Creación de despacho local');
+  const localShipment = (await localShipmentResponse.json()) as {
+    shipment: {
+      carrier: string;
+      trackingNumber: string | null;
+      status: string | null;
+      events: Array<{ status: string | null }>;
+      storeSyncs: unknown[];
+    };
+  };
+  if (
+    localShipment.shipment.carrier !== 'Despacho local' ||
+    localShipment.shipment.trackingNumber !== null ||
+    localShipment.shipment.status !== null ||
+    localShipment.shipment.events.length !== 1 ||
+    localShipment.shipment.events[0]?.status !== null ||
+    localShipment.shipment.storeSyncs.length !== 0
+  ) {
+    throw new Error(
+      'El despacho local guardó guía, estado o sincronizaciones que no le corresponden.',
+    );
+  }
+  const localCommentsResponse = await api(`/api/orders/${localOperation.id}/comments`, adminCookie);
+  expectStatus(localCommentsResponse, 200, 'Comentarios del despacho local');
+  const localComments = (await localCommentsResponse.json()) as {
+    data: Array<{ comment: string }>;
+  };
+  const localComment = localComments.data.find(({ comment }) =>
+    comment.includes('Se ha registrado un despacho local.'),
+  );
+  if (!localComment || !localComment.comment.includes('Entrega con un distribuidor local.')) {
+    throw new Error('El despacho local no dejó el comentario esperado.');
+  }
+
+  const localGuideResponse = await api(
+    `/api/orders/${localOperation.id}/shipment`,
+    logisticsCookie,
+    {
+      method: 'PUT',
+      body: JSON.stringify({
+        carrier: 'Despacho local',
+        trackingNumber: 'NO-DEBE',
+        status: 'PREPARING',
+        note: null,
+      }),
+    },
+  );
+  expectStatus(localGuideResponse, 400, 'Guía en despacho local');
+  const localCarrierChangeResponse = await api(
+    `/api/orders/${localOperation.id}/shipment`,
+    logisticsCookie,
+    {
+      method: 'PUT',
+      body: JSON.stringify({
+        carrier: 'Coordinadora',
+        trackingNumber: 'GUIA-CAMBIO',
+        status: 'PREPARING',
+        note: null,
+      }),
+    },
+  );
+  expectStatus(localCarrierChangeResponse, 409, 'Cambio de transportadora en despacho local');
+
+  // El despacho local tampoco puede quedarse para siempre en la cola de «sin guía».
+  const localPendingBoardResponse = await api(
+    `/api/shipments?search=${encodeURIComponent(localOperation.operationCode)}&guide=pending&page=1&pageSize=20`,
+    adminCookie,
+  );
+  expectStatus(localPendingBoardResponse, 200, 'Panel de envíos sin guía del despacho local');
+  const localPendingBoard = (await localPendingBoardResponse.json()) as { data: unknown[] };
+  if (localPendingBoard.data.length !== 0) {
+    throw new Error('El despacho local quedó en la cola de envíos sin guía.');
+  }
+
+  // Se puede notificar sin guía: el correo avisa del distribuidor local y no muestra rastreo.
+  const localNotifyResponse = await api(
+    `/api/orders/${localOperation.id}/shipment/notify`,
+    logisticsCookie,
+    { method: 'POST' },
+  );
+  expectStatus(localNotifyResponse, 201, 'Notificación del despacho local');
+  const localNotified = (await localNotifyResponse.json()) as {
+    success: boolean;
+    notifiedAt: string;
+  };
+  if (!localNotified.success || !localNotified.notifiedAt) {
+    throw new Error('La notificación del despacho local no marcó el envío como notificado.');
+  }
+  // El correo del despacho local no lleva guía, estado ni botón de rastreo: solo el aviso.
+  const localEmail = buildLocalDispatchEmail({ customerName: 'Cliente Prueba' }, null);
+  if (
+    !localEmail.text.includes('distribuidores locales') ||
+    localEmail.text.includes('Número de Guía') ||
+    localEmail.html.includes('Rastrear Mi Pedido')
+  ) {
+    throw new Error('El correo del despacho local incluyó guía o rastreo.');
+  }
+  const repeatedLocalNotifyResponse = await api(
+    `/api/orders/${localOperation.id}/shipment/notify`,
+    logisticsCookie,
+    { method: 'POST' },
+  );
+  expectStatus(repeatedLocalNotifyResponse, 409, 'Notificación repetida del despacho local');
+  const localBoardResponse = await api(
+    `/api/shipments?search=${encodeURIComponent(localOperation.operationCode)}&guide=all&page=1&pageSize=20`,
+    adminCookie,
+  );
+  expectStatus(localBoardResponse, 200, 'Panel de envíos del despacho local');
+  const localBoard = (await localBoardResponse.json()) as {
+    data: Array<{ shipment: { carrier: string | null; notifiedAt: string | null } | null }>;
+  };
+  if (
+    localBoard.data.length !== 1 ||
+    localBoard.data[0]?.shipment?.carrier !== 'Despacho local' ||
+    !localBoard.data[0]?.shipment?.notifiedAt
+  ) {
+    throw new Error('El panel de Envíos no reflejó el despacho local notificado.');
+  }
   expectStatus(
     await api(`/api/customers/${customer.id}`, adminCookie, { method: 'DELETE' }),
     409,
@@ -1697,7 +1861,7 @@ try {
   }
 
   process.stdout.write(
-    'Orders smoke: payment catalogs, COP/USD/MXN/EUR shipping thresholds, custom shipping, coupon snapshots, missing coupon rejection, consolidated and per-store discounts, manual price capped at the original value, missing price per currency, locked currency on edit, name normalization on write and on read, authentication, RBAC, list, create, pending edit and store reconciliation checks passed.\n',
+    'Orders smoke: payment catalogs, COP/USD/MXN/EUR shipping thresholds, custom shipping, coupon snapshots, missing coupon rejection, consolidated and per-store discounts, manual price capped at the original value, missing price per currency, locked currency on edit, name normalization on write and on read, authentication, RBAC, list, create, shipment assignment and notification, internal and local dispatch, pending edit and store reconciliation checks passed.\n',
   );
 } finally {
   if (operationIds.length > 0) {

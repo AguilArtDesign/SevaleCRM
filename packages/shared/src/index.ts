@@ -48,9 +48,12 @@ export { findShipmentTrackingCarrier, resolveShipmentTracking } from './shipment
 export type { ShipmentTracking } from './shipment-tracking.js';
 export {
   INTERNAL_DISPATCH_CARRIER,
+  LOCAL_DISPATCH_CARRIER,
   NOTIFIABLE_SHIPMENT_CARRIERS,
   isInternalDispatch,
+  isLocalDispatch,
   isNotifiableShipmentCarrier,
+  isUntrackedDispatch,
 } from './shipment-internal.js';
 export type { ShipmentStatusCode } from './shipment-status.js';
 export {

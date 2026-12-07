@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { canSetShipmentStatus, isInternalDispatch } from '@sevale/shared';
+import { canSetShipmentStatus, isUntrackedDispatch } from '@sevale/shared';
 import type {
   CreateOrderCommentInput,
   OrderListQuery,
@@ -638,8 +638,8 @@ export class OrdersRepository {
 
       // Una vez que logística asignó transportadora y guía, esos datos quedan bloqueados: el
       // formulario solo permite cambiar estado y nota, y la API aplica la misma regla para que la
-      // restricción no dependa de la interfaz. El despacho interno también queda bloqueado en su
-      // transportadora aunque no tenga guía: nace para entregarse en mano.
+      // restricción no dependa de la interfaz. Los despachos sin guía —interno y local— también
+      // quedan bloqueados en su transportadora: nacen para entregarse sin ella.
       const existingShipment = await transaction.shipment.findUnique({
         where: { operationId },
         select: { carrier: true, trackingNumber: true, status: true },
@@ -663,7 +663,7 @@ export class OrdersRepository {
         !input.note;
       if (existingShipment) {
         if (
-          (isInternalDispatch(existingShipment.carrier) && carrierChanged) ||
+          (isUntrackedDispatch(existingShipment.carrier) && carrierChanged) ||
           (existingShipment.carrier &&
             existingShipment.trackingNumber &&
             (carrierChanged || guideChanged))
@@ -725,9 +725,10 @@ export class OrdersRepository {
         where: { id: operationId },
         data: { updatedByUserId: createdByUserId, updatedByAt: new Date() },
       });
-      if (isInternalDispatch(input.carrier)) {
-        // El despacho interno no viaja a WooCommerce: no hay guía ni estado que publicar. Se
-        // eliminan sincronizaciones previas por si el envío venía de una transportadora real.
+      if (isUntrackedDispatch(input.carrier)) {
+        // Los despachos interno y local no viajan a WooCommerce: no hay guía ni estado que
+        // publicar. Se eliminan sincronizaciones previas por si el envío venía de una transportadora
+        // real.
         await transaction.shipmentStoreSync.deleteMany({ where: { shipmentId: shipment.id } });
       } else if (input.carrier && input.trackingNumber && input.status) {
         // «Preparando» puede guardarse sin transportadora ni guía. La sincronización con las tiendas

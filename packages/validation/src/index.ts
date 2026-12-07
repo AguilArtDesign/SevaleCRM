@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { isInternalDispatch } from '@sevale/shared';
+import { isLocalDispatch, isUntrackedDispatch } from '@sevale/shared';
 
 export const emailSchema = z.string().trim().toLowerCase().email('Ingresa un correo válido.');
 
@@ -738,19 +738,23 @@ export const updateShipmentSchema = z
   })
   .strict()
   .superRefine((value, ctx) => {
-    if (isInternalDispatch(value.carrier)) {
+    if (isUntrackedDispatch(value.carrier)) {
+      // El interno y el local se guardan igual: sin guía ni estado. Solo cambia cómo se llama.
+      const dispatchLabel = isLocalDispatch(value.carrier)
+        ? 'El despacho local'
+        : 'El despacho interno';
       if (value.trackingNumber) {
         ctx.addIssue({
           code: 'custom',
           path: ['trackingNumber'],
-          message: 'El despacho interno no lleva número de guía.',
+          message: `${dispatchLabel} no lleva número de guía.`,
         });
       }
       if (value.status) {
         ctx.addIssue({
           code: 'custom',
           path: ['status'],
-          message: 'El despacho interno no tiene estado de envío.',
+          message: `${dispatchLabel} no tiene estado de envío.`,
         });
       }
       return;

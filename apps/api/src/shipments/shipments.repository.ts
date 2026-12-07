@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { INTERNAL_DISPATCH_CARRIER } from '@sevale/shared';
+import { INTERNAL_DISPATCH_CARRIER, LOCAL_DISPATCH_CARRIER } from '@sevale/shared';
 import type { ShipmentListQuery } from '@sevale/validation';
 import { PrismaService } from '../database/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -177,16 +177,20 @@ export class ShipmentsRepository {
       });
     }
     if (guide === 'pending') {
-      // Un despacho interno nunca tendrá guía, así que no puede quedarse para siempre en la cola
-      // de «sin guía». El OR con `carrier: null` evita que el NOT excluya por comparación con NULL.
-      const notInternalDispatch: Prisma.ShipmentWhereInput = {
-        OR: [{ carrier: null }, { NOT: { carrier: INTERNAL_DISPATCH_CARRIER } }],
+      // Los despachos interno y local nunca tendrán guía, así que no pueden quedarse para siempre
+      // en la cola de «sin guía». El OR con `carrier: null` evita que el NOT excluya por comparación
+      // con NULL.
+      const notUntrackedDispatch: Prisma.ShipmentWhereInput = {
+        OR: [
+          { carrier: null },
+          { NOT: { carrier: { in: [INTERNAL_DISPATCH_CARRIER, LOCAL_DISPATCH_CARRIER] } } },
+        ],
       };
       filters.push({
         OR: [
           { shipment: { is: null } },
-          { shipment: { is: { trackingNumber: null, ...notInternalDispatch } } },
-          { shipment: { is: { trackingNumber: '', ...notInternalDispatch } } },
+          { shipment: { is: { trackingNumber: null, ...notUntrackedDispatch } } },
+          { shipment: { is: { trackingNumber: '', ...notUntrackedDispatch } } },
         ],
       });
     } else if (guide === 'assigned') {

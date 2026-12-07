@@ -29,6 +29,7 @@ import {
   Trolley,
 } from '@gravity-ui/icons';
 import {
+  isLocalDispatch,
   isNotifiableShipmentCarrier,
   resolveShipmentStatus,
   shipmentStatusCatalog,
@@ -330,13 +331,13 @@ export function ShipmentsPage() {
                       ? 'Actualizar envío'
                       : 'Asignar envío'
                     : 'Ver envío';
-                  // Notificar exige transportadora y guía de una transportadora real, y solo se
-                  // puede hacer una vez: después de enviarlo la acción queda deshabilitada.
+                  // Notificar exige una transportadora notificable y solo se puede hacer una vez.
+                  // Las transportadoras reales necesitan guía; el despacho local no la tiene.
                   const canNotify = Boolean(
                     canAssign &&
                     row.shipment &&
                     !row.shipment.notifiedAt &&
-                    row.shipment.trackingNumber &&
+                    (row.shipment.trackingNumber || isLocalDispatch(row.shipment.carrier)) &&
                     isNotifiableShipmentCarrier(row.shipment.carrier),
                   );
                   return (
