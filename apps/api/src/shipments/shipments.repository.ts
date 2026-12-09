@@ -5,6 +5,29 @@ import { PrismaService } from '../database/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 
 /**
+ * Consecutivo de cotización descendente: C-1-918 antes que C-1-917. `Intl.Collator` con `numeric`
+ * compara los tramos numéricos como números, así que C-1-1000 queda por encima de C-1-999 (un
+ * ORDER BY de texto lo pondría al revés). Las operaciones sin nombre o con el mismo consecutivo
+ * caen al orden anterior: actualización y luego id.
+ */
+const quotationCollator = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
+
+type SortableOperation = {
+  id: number;
+  updatedAt: Date;
+  siigoQuotation: { name: string | null; number: string | null } | null;
+};
+
+function compareOperationsByQuotation(a: SortableOperation, b: SortableOperation): number {
+  const aName = a.siigoQuotation?.name ?? a.siigoQuotation?.number ?? '';
+  const bName = b.siigoQuotation?.name ?? b.siigoQuotation?.number ?? '';
+  const byQuotation = quotationCollator.compare(bName, aName);
+  if (byQuotation !== 0) return byQuotation;
+  const byUpdatedAt = b.updatedAt.getTime() - a.updatedAt.getTime();
+  return byUpdatedAt !== 0 ? byUpdatedAt : b.id - a.id;
+}
+
+/**
  * Filas del panel de Envíos. Se listan **operaciones**, no pedidos de tienda: la cotización de Siigo
  * es una por operación y el envío también (`Shipment.operationId` es único). Una operación con
  * productos de Seratus y Pali daría dos filas si se partiera del pedido, con la misma cotización
@@ -21,12 +44,23 @@ export class ShipmentsRepository {
 
   list(query: ShipmentListQuery) {
     const where = this.where(query);
-    return this.prisma.$transaction([
-      this.prisma.orderOperation.findMany({
+    return this.prisma.$transaction(async (transaction) => {
+      // El panel se ordena por consecutivo de cotización, no por fecha. Prisma no permite ordenar
+      // por una expresión, así que se ordena el consecutivo sobre los metadatos y se pagina antes
+      // de traer el detalle de las filas.
+      const sortable = await transaction.orderOperation.findMany({
         where,
-        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
-        skip: (query.page - 1) * query.pageSize,
-        take: query.pageSize,
+        select: {
+          id: true,
+          updatedAt: true,
+          siigoQuotation: { select: { name: true, number: true } },
+        },
+      });
+      sortable.sort(compareOperationsByQuotation);
+      const start = (query.page - 1) * query.pageSize;
+      const pageIds = sortable.slice(start, start + query.pageSize).map(({ id }) => id);
+      const rows = await transaction.orderOperation.findMany({
+        where: { id: { in: pageIds } },
         select: {
           id: true,
           operationCode: true,
@@ -69,9 +103,13 @@ export class ShipmentsRepository {
             },
           },
         },
-      }),
-      this.prisma.orderOperation.count({ where }),
-    ]);
+      });
+      const rowsById = new Map(rows.map((row) => [row.id, row]));
+      const orderedRows = pageIds
+        .map((id) => rowsById.get(id))
+        .filter((row): row is (typeof rows)[number] => row !== undefined);
+      return [orderedRows, sortable.length] as const;
+    });
   }
 
   /** Cuántas filas esperan guía: el número que logística mira al abrir el panel. */
