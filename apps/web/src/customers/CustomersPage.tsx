@@ -289,7 +289,6 @@ function CustomerDetail({
                         size="sm"
                         variant="secondary"
                         isIconOnly
-                        isPending={isRetrying}
                         isDisabled={isRetrying}
                         aria-label={
                           integration.externalId
@@ -298,7 +297,9 @@ function CustomerDetail({
                         }
                         onPress={() => onRetry(integration.provider)}
                       >
-                        {integration.externalId ? (
+                        {isRetrying ? (
+                          <Spinner color="current" size="sm" />
+                        ) : integration.externalId ? (
                           <ArrowRotateRight width={15} height={15} />
                         ) : (
                           <PersonPlus width={15} height={15} />
@@ -338,14 +339,17 @@ function CustomerDetail({
                     <Button
                       variant="primary"
                       isIconOnly
-                      isPending={isRetrying}
                       isDisabled={isRetrying}
                       aria-label={
                         integration.externalId ? 'Sincronizar con Siigo' : 'Crear en Siigo'
                       }
                       onPress={onConfirmSiigoLocation}
                     >
-                      <PaperPlane width={16} height={16} />
+                      {isRetrying ? (
+                        <Spinner color="current" size="sm" />
+                      ) : (
+                        <PaperPlane width={16} height={16} />
+                      )}
                     </Button>
                     {siigoResolution.error && (
                       <span className="customer-siigo-location-error" role="alert">
@@ -561,30 +565,14 @@ export function CustomersPage() {
     const providerLabel = providerLabels[provider];
     retryingProvidersRef.current.add(provider);
     setRetryingProviders(new Set(retryingProvidersRef.current));
-    const loadingId = toast(
-      customerToastContent(
-        'Sincronizando cliente',
-        `Se está sincronizando “${customer.displayName}” en ${providerLabel}.`,
-        'default',
-      ),
-      { isLoading: true, timeout: 0 },
-    );
     try {
       const updated = await retryIntegration.mutateAsync({
         id: customer.id,
         provider,
         siigoLocation,
       });
-      toast.close(loadingId);
       const integration = updated.integrations.find((item) => item.provider === provider);
       if (integration?.status === 'SYNCED') {
-        toast.success(
-          customerToastContent(
-            'Integración sincronizada',
-            `${updated.displayName} se sincronizó correctamente en ${providerLabel}.`,
-            'success',
-          ),
-        );
         return true;
       } else {
         toast.warning(
@@ -597,7 +585,6 @@ export function CustomersPage() {
         return false;
       }
     } catch (error) {
-      toast.close(loadingId);
       toast.danger(
         customerToastContent('No pudimos reintentar la integración', messageFrom(error), 'danger'),
       );
