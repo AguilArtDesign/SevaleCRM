@@ -708,9 +708,9 @@ export const orderCommentIdSchema = z.coerce
 
 export const updateShipmentSchema = z
   .object({
-    // «Preparando» todavía no lleva transportadora ni guía: se asignan al despachar. El despacho
-    // interno tampoco las lleva. El refinamiento de abajo decide según el estado y la transportadora
-    // para no repetir la regla en el API.
+    // «Preparando» todavía no lleva transportadora ni guía: se asignan al despachar. Los despachos
+    // interno y local tampoco llevan guía, pero sí estado de envío. El refinamiento de abajo decide
+    // según el estado y la transportadora para no repetir la regla en el API.
     carrier: z
       .string()
       .trim()
@@ -739,7 +739,8 @@ export const updateShipmentSchema = z
   .strict()
   .superRefine((value, ctx) => {
     if (isUntrackedDispatch(value.carrier)) {
-      // El interno y el local se guardan igual: sin guía ni estado. Solo cambia cómo se llama.
+      // El interno y el local se guardan igual: sin guía, pero con estado de envío. Solo cambia
+      // cómo se llama y si el local se puede notificar.
       const dispatchLabel = isLocalDispatch(value.carrier)
         ? 'El despacho local'
         : 'El despacho interno';
@@ -750,11 +751,11 @@ export const updateShipmentSchema = z
           message: `${dispatchLabel} no lleva número de guía.`,
         });
       }
-      if (value.status) {
+      if (!value.status) {
         ctx.addIssue({
           code: 'custom',
           path: ['status'],
-          message: `${dispatchLabel} no tiene estado de envío.`,
+          message: `${dispatchLabel} necesita un estado de envío.`,
         });
       }
       return;

@@ -251,7 +251,7 @@ export class OrdersService {
         /**
          * Si hay algo que consultar del envío: un estado —«Preparando» incluido— o una guía. El panel
          * de Pedidos ofrece «Detalles de envío» solo entonces; asignarlo sigue siendo tarea del panel
-         * de Envíos. El despacho interno no tiene estado ni guía y no muestra la acción.
+         * de Envíos. Un despacho interno o local con estado ya muestra la acción.
          */
         shipmentReady: Boolean(
           operation.shipment && (operation.shipment.status || operation.shipment.trackingNumber),

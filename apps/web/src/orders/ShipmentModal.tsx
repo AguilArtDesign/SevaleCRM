@@ -38,7 +38,7 @@ export function buildShipmentPayload(input: {
       : isPreparing
         ? input.savedTracking
         : (input.lockedTracking ?? input.trackingNumber) || null,
-    status: isUntracked ? null : input.status || null,
+    status: input.status || null,
     note: input.note || null,
   };
 }
@@ -101,7 +101,7 @@ export function ShipmentModal({
     order?.shipment?.carrier &&
     (order.shipment.trackingNumber || isUntrackedDispatch(order.shipment.carrier)),
   );
-  // Los despachos sin guía no tienen estado de envío: solo se ofrece la nota.
+  // Los despachos sin guía siguen teniendo estado de envío: solo se omite el número de guía.
   const isUntracked = isUntrackedDispatch(carrier);
   /**
    * «Preparando» reserva el pedido sin transportadora ni guía: esos datos se piden al despachar, que
@@ -111,7 +111,6 @@ export function ShipmentModal({
   const isPreparing = status.trim().toUpperCase() === 'PREPARING';
   const showCarrier = !isPreparing;
   const showTracking = !isPreparing && !isUntracked;
-  const showStatus = !isUntracked;
   // El envío no retrocede: solo se ofrecen el estado actual y los siguientes. Una novedad o una
   // devolución pueden corregirse a cualquier estado.
   const availableStatuses = shipmentStatusCatalog.filter((entry) =>
@@ -252,38 +251,36 @@ export function ShipmentModal({
                           />
                         </TextField>
                       )}
-                      {showStatus && (
-                        <div className="customer-field">
-                          <Label isRequired>Estado</Label>
-                          <Select
-                            aria-label="Estado del envío"
-                            isRequired
-                            value={status || null}
-                            placeholder="Seleccionar estado"
-                            variant="secondary"
-                            onChange={(value) => setStatus(value === null ? '' : String(value))}
-                          >
-                            <Select.Trigger>
-                              <Select.Value />
-                              <Select.Indicator />
-                            </Select.Trigger>
-                            <Select.Popover>
-                              <ListBox>
-                                {legacyStatus && (
-                                  <ListBox.Item key={legacyStatus} id={legacyStatus}>
-                                    {legacyStatus}
-                                  </ListBox.Item>
-                                )}
-                                {availableStatuses.map((entry) => (
-                                  <ListBox.Item key={entry.code} id={entry.code}>
-                                    {entry.label}
-                                  </ListBox.Item>
-                                ))}
-                              </ListBox>
-                            </Select.Popover>
-                          </Select>
-                        </div>
-                      )}
+                      <div className="customer-field">
+                        <Label isRequired>Estado</Label>
+                        <Select
+                          aria-label="Estado del envío"
+                          isRequired
+                          value={status || null}
+                          placeholder="Seleccionar estado"
+                          variant="secondary"
+                          onChange={(value) => setStatus(value === null ? '' : String(value))}
+                        >
+                          <Select.Trigger>
+                            <Select.Value />
+                            <Select.Indicator />
+                          </Select.Trigger>
+                          <Select.Popover>
+                            <ListBox>
+                              {legacyStatus && (
+                                <ListBox.Item key={legacyStatus} id={legacyStatus}>
+                                  {legacyStatus}
+                                </ListBox.Item>
+                              )}
+                              {availableStatuses.map((entry) => (
+                                <ListBox.Item key={entry.code} id={entry.code}>
+                                  {entry.label}
+                                </ListBox.Item>
+                              ))}
+                            </ListBox>
+                          </Select.Popover>
+                        </Select>
+                      </div>
                       <TextField name="note">
                         <Label>Nota</Label>
                         <Textarea

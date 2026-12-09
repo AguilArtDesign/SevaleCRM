@@ -1496,7 +1496,7 @@ try {
     throw new Error('La mención se filtró a una persona que no fue mencionada.');
   }
 
-  // Despacho interno: sin guía, sin estado, sin correo al cliente y sin sincronización a Woo.
+  // Despacho interno: sin guía, con estado, sin correo al cliente y sin sincronización a Woo.
   const internalResponse = await api('/api/orders', adminCookie, {
     method: 'POST',
     body: JSON.stringify(basePayload),
@@ -1535,6 +1535,7 @@ try {
       method: 'PUT',
       body: JSON.stringify({
         carrier: 'Despacho interno',
+        status: 'PREPARING',
         note: 'Entrega interna a un familiar.',
       }),
     },
@@ -1552,13 +1553,13 @@ try {
   if (
     internalShipment.shipment.carrier !== 'Despacho interno' ||
     internalShipment.shipment.trackingNumber !== null ||
-    internalShipment.shipment.status !== null ||
+    internalShipment.shipment.status !== 'PREPARING' ||
     internalShipment.shipment.events.length !== 1 ||
-    internalShipment.shipment.events[0]?.status !== null ||
+    internalShipment.shipment.events[0]?.status !== 'PREPARING' ||
     internalShipment.shipment.storeSyncs.length !== 0
   ) {
     throw new Error(
-      'El despacho interno guardó guía, estado o sincronizaciones que no le corresponden.',
+      'El despacho interno guardó guía o sincronizaciones que no le corresponden, o perdió su estado.',
     );
   }
   const internalCommentsResponse = await api(
@@ -1589,6 +1590,7 @@ try {
       method: 'PUT',
       body: JSON.stringify({
         carrier: 'Despacho interno',
+        status: 'DISPATCHED',
         note: 'Entregado en mano.',
       }),
     },
@@ -1605,6 +1607,7 @@ try {
   );
   if (
     internalUpdated.shipment.events.length !== 2 ||
+    !internalUpdated.shipment.events.some(({ status }) => status === 'DISPATCHED') ||
     internalUpdateComment === undefined ||
     !internalUpdateComment.comment.includes('Entregado en mano.')
   ) {
@@ -1667,7 +1670,7 @@ try {
     throw new Error('El despacho interno quedó en la cola de envíos sin guía.');
   }
 
-  // Despacho local: igual que el interno —sin guía, sin estado, sin sincronización—, pero sí
+  // Despacho local: igual que el interno —sin guía, con estado, sin sincronización—, pero sí
   // permite notificar al cliente por correo, sin número de guía ni botón de rastreo.
   const localResponse = await api('/api/orders', adminCookie, {
     method: 'POST',
@@ -1707,6 +1710,7 @@ try {
       method: 'PUT',
       body: JSON.stringify({
         carrier: 'Despacho local',
+        status: 'PREPARING',
         note: 'Entrega con un distribuidor local.',
       }),
     },
@@ -1724,13 +1728,13 @@ try {
   if (
     localShipment.shipment.carrier !== 'Despacho local' ||
     localShipment.shipment.trackingNumber !== null ||
-    localShipment.shipment.status !== null ||
+    localShipment.shipment.status !== 'PREPARING' ||
     localShipment.shipment.events.length !== 1 ||
-    localShipment.shipment.events[0]?.status !== null ||
+    localShipment.shipment.events[0]?.status !== 'PREPARING' ||
     localShipment.shipment.storeSyncs.length !== 0
   ) {
     throw new Error(
-      'El despacho local guardó guía, estado o sincronizaciones que no le corresponden.',
+      'El despacho local guardó guía o sincronizaciones que no le corresponden, o perdió su estado.',
     );
   }
   const localCommentsResponse = await api(`/api/orders/${localOperation.id}/comments`, adminCookie);

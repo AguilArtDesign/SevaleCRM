@@ -41,7 +41,8 @@ export function ShipmentHistoryModal({
   });
   const history = historyQuery.data;
   const shipment = history?.shipment ?? null;
-  // Los despachos interno y local no tienen guía ni estado: se muestran como no aplicables.
+  // Los despachos interno y local no tienen guía: solo ese dato se muestra como no aplicable. El
+  // estado de envío sí se registra y se muestra igual que en una transportadora.
   const isUntracked = isUntrackedDispatch(shipment?.carrier);
 
   const addNote = useMutation({
@@ -101,11 +102,9 @@ export function ShipmentHistoryModal({
                     <div>
                       <dt>Estado</dt>
                       <dd>
-                        {isUntracked
-                          ? 'No aplica'
-                          : shipment?.status
-                            ? resolveShipmentStatus(shipment.status).label
-                            : 'Sin asignar'}
+                        {shipment?.status
+                          ? resolveShipmentStatus(shipment.status).label
+                          : 'Sin asignar'}
                       </dd>
                     </div>
                   </dl>
@@ -126,11 +125,9 @@ export function ShipmentHistoryModal({
                 <div className="shipment-history">
                   {shipment.events.map((event) => (
                     <div key={event.id}>
-                      {!isUntracked && (
-                        <Chip color={resolveShipmentStatus(event.status).color}>
-                          {resolveShipmentStatus(event.status).label}
-                        </Chip>
-                      )}
+                      <Chip color={resolveShipmentStatus(event.status).color}>
+                        {resolveShipmentStatus(event.status).label}
+                      </Chip>
                       {event.note && <p className="shipment-history-note">{event.note}</p>}
                       <small>
                         {formattedDate(event.createdAt)}

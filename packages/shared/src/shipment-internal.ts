@@ -1,14 +1,15 @@
 /**
  * Despacho interno: el pedido se compra a nombre del cliente y se entrega en mano (a un familiar,
- * un amigo, etc.). No tiene número de guía ni estado de envío, no viaja a WooCommerce y no dispara
- * el correo de despacho; solo admite notas.
+ * un amigo, etc.). No tiene número de guía, no viaja a WooCommerce y no dispara el correo de
+ * despacho; su estado de envío sí se registra igual que el de una transportadora y solo admite
+ * notas.
  */
 export const INTERNAL_DISPATCH_CARRIER = 'Despacho interno';
 
 /**
  * Despacho local: se entrega con uno de nuestros distribuidores locales. Se comporta como el
- * despacho interno —sin guía ni estado, sin sincronización con WooCommerce—, pero sí admite avisar
- * al cliente por correo desde el panel de Envíos.
+ * despacho interno —sin guía ni sincronización con WooCommerce—, pero sí admite avisar al cliente
+ * por correo desde el panel de Envíos. Su estado de envío se registra igual que el interno.
  */
 export const LOCAL_DISPATCH_CARRIER = 'Despacho local';
 
@@ -26,8 +27,9 @@ export function isLocalDispatch(carrier: string | null | undefined): boolean {
 }
 
 /**
- * Despachos sin guía ni estado: el interno y el local. Se guardan y se bloquean igual; la única
- * diferencia es que el local sí se puede notificar al cliente.
+ * Despachos sin guía: el interno y el local. Comparten el manejo de la guía y la sincronización con
+ * las tiendas; la única diferencia es que el local sí se puede notificar al cliente. El estado de
+ * envío no se excluye: ambos lo registran en el CRM.
  */
 export function isUntrackedDispatch(carrier: string | null | undefined): boolean {
   return isInternalDispatch(carrier) || isLocalDispatch(carrier);

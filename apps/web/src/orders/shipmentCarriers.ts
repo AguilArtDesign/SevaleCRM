@@ -41,7 +41,7 @@ export const shipmentCarrierCatalog: readonly ShipmentCarrier[] = [
     favicon: '/img/interrapidisimo-favicon.svg',
   },
   {
-    // Se entrega en mano: no lleva guía ni estado y no dispara el correo al cliente.
+    // Se entrega en mano: no lleva guía y no dispara el correo al cliente.
     id: INTERNAL_DISPATCH_CARRIER,
     label: INTERNAL_DISPATCH_CARRIER,
     logo: '/img/despacho-interno.svg',
@@ -49,8 +49,8 @@ export const shipmentCarrierCatalog: readonly ShipmentCarrier[] = [
     favicon: '/img/despacho-interno-favicon.svg',
   },
   {
-    // Se entrega con un distribuidor local: igual que el despacho interno, sin guía ni estado,
-    // pero sí permite notificar al cliente. Comparte el logotipo y el isotipo del interno.
+    // Se entrega con un distribuidor local: igual que el despacho interno, sin guía, pero sí
+    // permite notificar al cliente. Comparte el logotipo y el isotipo del interno.
     id: LOCAL_DISPATCH_CARRIER,
     label: LOCAL_DISPATCH_CARRIER,
     logo: '/img/despacho-interno.svg',

@@ -22,8 +22,8 @@ const shipmentCommentActions = {
 
 export function buildShipmentComment(input: UpdateShipmentInput, isNewShipment: boolean): string {
   const note = input.note?.trim();
-  // Los despachos interno y local no tienen guía ni estado: solo cuentan que se registraron o que
-  // se actualizaron, y la nota si la hay.
+  // Los despachos interno y local se comentan igual que se registraron: sin transportadora ni guía.
+  // El estado de envío sí se guarda en el envío y se ve en su bitácora.
   if (isUntrackedDispatch(input.carrier)) {
     const kind = isLocalDispatch(input.carrier) ? 'local' : 'interno';
     const comment = isNewShipment

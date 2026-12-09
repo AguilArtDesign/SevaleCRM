@@ -51,9 +51,9 @@ export function ShipmentViewModal({
                     <div>
                       <dt>Estado</dt>
                       <dd>
-                        {isUntrackedDispatch(order.shipment.carrier)
-                          ? 'No aplica'
-                          : resolveShipmentStatus(order.shipment.status).label}
+                        {order.shipment.status
+                          ? resolveShipmentStatus(order.shipment.status).label
+                          : 'Sin asignar'}
                       </dd>
                     </div>
                   </dl>

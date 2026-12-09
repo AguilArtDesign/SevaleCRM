@@ -673,7 +673,7 @@ export class OrdersRepository {
       }
       // El estado no retrocede: si el envío ya está en tránsito, no puede volver a Preparando o
       // Despachado. La regla vive en `@sevale/shared` para que la interfaz y la API coincidan. Un
-      // despacho interno no tiene estado que comparar.
+      // despacho sin estado guardado no tiene nada que comparar.
       if (
         existingShipment?.status &&
         input.status &&
@@ -726,9 +726,9 @@ export class OrdersRepository {
         data: { updatedByUserId: createdByUserId, updatedByAt: new Date() },
       });
       if (isUntrackedDispatch(input.carrier)) {
-        // Los despachos interno y local no viajan a WooCommerce: no hay guía ni estado que
-        // publicar. Se eliminan sincronizaciones previas por si el envío venía de una transportadora
-        // real.
+        // Los despachos interno y local no viajan a WooCommerce: no hay guía ni estado de tienda
+        // que publicar. El estado es interno al CRM. Se eliminan sincronizaciones previas por si el
+        // envío venía de una transportadora real.
         await transaction.shipmentStoreSync.deleteMany({ where: { shipmentId: shipment.id } });
       } else if (input.carrier && input.trackingNumber && input.status) {
         // «Preparando» puede guardarse sin transportadora ni guía. La sincronización con las tiendas
