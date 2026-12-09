@@ -179,38 +179,6 @@ export function ShipmentModal({
                       />
                     )}
                     <div className="shipment-form-grid">
-                      {showStatus && (
-                        <div className="customer-field">
-                          <Label isRequired>Estado</Label>
-                          <Select
-                            aria-label="Estado del envío"
-                            isRequired
-                            value={status || null}
-                            placeholder="Seleccionar estado"
-                            variant="secondary"
-                            onChange={(value) => setStatus(value === null ? '' : String(value))}
-                          >
-                            <Select.Trigger>
-                              <Select.Value />
-                              <Select.Indicator />
-                            </Select.Trigger>
-                            <Select.Popover>
-                              <ListBox>
-                                {legacyStatus && (
-                                  <ListBox.Item key={legacyStatus} id={legacyStatus}>
-                                    {legacyStatus}
-                                  </ListBox.Item>
-                                )}
-                                {availableStatuses.map((entry) => (
-                                  <ListBox.Item key={entry.code} id={entry.code}>
-                                    {entry.label}
-                                  </ListBox.Item>
-                                ))}
-                              </ListBox>
-                            </Select.Popover>
-                          </Select>
-                        </div>
-                      )}
                       {showCarrier && (
                         <div className="customer-field">
                           <Label isRequired>Transportadora</Label>
@@ -283,6 +251,38 @@ export function ShipmentModal({
                             maxLength={191}
                           />
                         </TextField>
+                      )}
+                      {showStatus && (
+                        <div className="customer-field">
+                          <Label isRequired>Estado</Label>
+                          <Select
+                            aria-label="Estado del envío"
+                            isRequired
+                            value={status || null}
+                            placeholder="Seleccionar estado"
+                            variant="secondary"
+                            onChange={(value) => setStatus(value === null ? '' : String(value))}
+                          >
+                            <Select.Trigger>
+                              <Select.Value />
+                              <Select.Indicator />
+                            </Select.Trigger>
+                            <Select.Popover>
+                              <ListBox>
+                                {legacyStatus && (
+                                  <ListBox.Item key={legacyStatus} id={legacyStatus}>
+                                    {legacyStatus}
+                                  </ListBox.Item>
+                                )}
+                                {availableStatuses.map((entry) => (
+                                  <ListBox.Item key={entry.code} id={entry.code}>
+                                    {entry.label}
+                                  </ListBox.Item>
+                                ))}
+                              </ListBox>
+                            </Select.Popover>
+                          </Select>
+                        </div>
                       )}
                       <TextField name="note">
                         <Label>Nota</Label>
