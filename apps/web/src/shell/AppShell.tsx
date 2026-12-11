@@ -32,6 +32,7 @@ import {
 
 const roleLabels = {
   ADMIN: 'Administrador',
+  SUPERVISOR: 'Supervisor',
   COMMERCIAL: 'Comercial',
   LOGISTICS: 'Logística',
 } as const;
@@ -188,8 +189,8 @@ export function AppShell() {
           // Logo de marca servido desde `public/img`: no es un ícono de la librería y sus colores
           // son los de la marca, así que no se recolorea con el tema.
           icon: <img className="sidebar-brand-icon" src="/img/puntos-colombia.svg" alt="" />,
-          // El panel se opera con `loyalty.accrue`: lo tienen ADMIN y COMMERCIAL. La bandera
-          // `PCO_ADMIN_ONLY` sigue pudiendo cerrarlo en el backend sin desplegar.
+          // El panel se opera con `loyalty.accrue`: lo tienen ADMIN, SUPERVISOR y COMMERCIAL. La
+          // bandera `PCO_ADMIN_ONLY` sigue pudiendo cerrarlo en el backend sin desplegar.
           when: can('loyalty.accrue'),
         },
       ],
@@ -207,7 +208,7 @@ export function AppShell() {
     {
       label: 'Administración',
       items: [
-        { to: '/users', label: 'Usuarios', icon: <PersonsLock />, when: user?.role === 'ADMIN' },
+        { to: '/users', label: 'Usuarios', icon: <PersonsLock />, when: can('users.read') },
         {
           to: '/logs',
           label: 'Logs',

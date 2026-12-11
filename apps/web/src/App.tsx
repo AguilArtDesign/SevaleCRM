@@ -89,7 +89,8 @@ export function App() {
         <Route
           path="/points-colombia"
           element={
-            // ADMIN y COMMERCIAL operan el panel; `PCO_ADMIN_ONLY` puede cerrarlo en el backend.
+            // ADMIN, SUPERVISOR y COMMERCIAL operan el panel; `PCO_ADMIN_ONLY` puede cerrarlo en el
+            // backend.
             <PermissionRoute permission="loyalty.accrue">
               <PointsColombiaPage />
             </PermissionRoute>

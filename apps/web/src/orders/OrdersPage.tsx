@@ -34,6 +34,7 @@ import {
   TrashBin,
   Xmark,
 } from '@gravity-ui/icons';
+import { hasPermission } from '@sevale/permissions';
 import type { CreateOrderOperationInput } from '@sevale/validation';
 import { Chip } from '../components/Chip';
 import { getPaginationItems, Pagination } from '../components/Pagination';
@@ -318,7 +319,13 @@ function OrderDetail({
 export function OrdersPage() {
   const queryClient = useQueryClient();
   const { user } = useCurrentUser();
-  const canManage = user?.role === 'ADMIN' || user?.role === 'COMMERCIAL';
+  // Operar pedidos va por permiso: el supervisor hereda la operación del comercial, mientras que
+  // exportar y eliminar siguen reservados a la administración.
+  const canManage = Boolean(
+    user &&
+    (hasPermission(user.role, 'orders.create') || hasPermission(user.role, 'orders.update')),
+  );
+  const canViewActivity = Boolean(user && hasPermission(user.role, 'orders.activity.read'));
   const isAdmin = user?.role === 'ADMIN';
   const [searchDraft, setSearchDraft] = useState('');
   const [filters, setFilters] = useState<OrderListInput>(initialFilters);
@@ -919,22 +926,26 @@ export function OrdersPage() {
                                   </Dropdown.Section>
                                 </>
                               )}
-                              {isAdmin && (
+                              {(canViewActivity || isAdmin) && (
                                 <>
                                   <Separator />
                                   <Dropdown.Section>
-                                    <Dropdown.Item id="activity" textValue="Actividad del pedido">
-                                      <ClockArrowRotateLeft className="size-4 shrink-0 text-muted" />
-                                      <Label>Actividad</Label>
-                                    </Dropdown.Item>
-                                    <Dropdown.Item
-                                      id="delete"
-                                      textValue="Eliminar pedido"
-                                      variant="danger"
-                                    >
-                                      <TrashBin className="size-4 shrink-0 text-danger" />
-                                      <Label>Eliminar</Label>
-                                    </Dropdown.Item>
+                                    {canViewActivity && (
+                                      <Dropdown.Item id="activity" textValue="Actividad del pedido">
+                                        <ClockArrowRotateLeft className="size-4 shrink-0 text-muted" />
+                                        <Label>Actividad</Label>
+                                      </Dropdown.Item>
+                                    )}
+                                    {isAdmin && (
+                                      <Dropdown.Item
+                                        id="delete"
+                                        textValue="Eliminar pedido"
+                                        variant="danger"
+                                      >
+                                        <TrashBin className="size-4 shrink-0 text-danger" />
+                                        <Label>Eliminar</Label>
+                                      </Dropdown.Item>
+                                    )}
                                   </Dropdown.Section>
                                 </>
                               )}

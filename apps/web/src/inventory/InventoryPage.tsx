@@ -36,6 +36,7 @@ import {
   TriangleExclamation,
   Xmark,
 } from '@gravity-ui/icons';
+import { hasPermission } from '@sevale/permissions';
 import { Chip } from '../components/Chip';
 import { getPaginationItems, Pagination } from '../components/Pagination';
 import { ProductImage } from '../components/ProductImage';
@@ -218,7 +219,13 @@ async function waitForSyncJob(job: ProductSyncJob): Promise<ProductSyncJob> {
 export function InventoryPage() {
   const queryClient = useQueryClient();
   const { user } = useCurrentUser();
-  const isAdmin = user?.role === 'ADMIN';
+  const role = user?.role;
+  const canCreate = Boolean(role && hasPermission(role, 'inventory.create'));
+  const canUpdate = Boolean(role && hasPermission(role, 'inventory.update'));
+  // Sincronizar es una escritura, así que la selección en lote existe para quien puede escribir;
+  // borrar sigue teniendo su propio permiso y su propio botón.
+  const canDelete = Boolean(role && hasPermission(role, 'inventory.delete'));
+  const canSelect = canUpdate || canDelete;
   const [searchDraft, setSearchDraft] = useState('');
   const [filters, setFilters] = useState<ProductFilters>(initialFilters);
   const [sortDescriptor, setSortDescriptor] = useState<SortDescriptor | undefined>();
@@ -241,11 +248,11 @@ export function InventoryPage() {
   const importStatusQuery = useQuery({
     queryKey: ['product-import-status'],
     queryFn: inventoryApi.importStatus,
-    enabled: isAdmin,
+    enabled: canCreate,
     staleTime: 60_000,
   });
   // La pestaña global del shell usa la misma clave: ambas vistas siguen el mismo job.
-  const latestRefreshJobQuery = useLatestProductRefreshJob(isAdmin);
+  const latestRefreshJobQuery = useLatestProductRefreshJob(canUpdate);
   const refreshJob = latestRefreshJobQuery.data ?? null;
   const isRefreshActive = isRefreshJobActive(refreshJob);
   const synchronizeProduct = useMutation({
@@ -472,7 +479,7 @@ export function InventoryPage() {
                       <Eye className="size-4 shrink-0 text-muted" aria-hidden="true" />
                       <Label>Ver producto</Label>
                     </Dropdown.Item>
-                    {isAdmin && (
+                    {canUpdate && (
                       <Dropdown.Item
                         id="sync"
                         textValue="Sincronizar producto"
@@ -486,24 +493,28 @@ export function InventoryPage() {
                       </Dropdown.Item>
                     )}
                   </Dropdown.Section>
-                  {isAdmin && <Separator />}
-                  {isAdmin && (
+                  {(canUpdate || canDelete) && <Separator />}
+                  {(canUpdate || canDelete) && (
                     <Dropdown.Section>
-                      <Dropdown.Item
-                        id="refresh"
-                        textValue="Actualizar desde Siigo"
-                        isDisabled={refreshFromSiigo.isPending}
-                      >
-                        <ArrowRotateRight
-                          className="size-4 shrink-0 text-muted"
-                          aria-hidden="true"
-                        />
-                        <Label>Actualizar</Label>
-                      </Dropdown.Item>
-                      <Dropdown.Item id="delete" textValue="Eliminar producto" variant="danger">
-                        <TrashBin className="size-4 shrink-0 text-danger" aria-hidden="true" />
-                        <Label>Eliminar</Label>
-                      </Dropdown.Item>
+                      {canUpdate && (
+                        <Dropdown.Item
+                          id="refresh"
+                          textValue="Actualizar desde Siigo"
+                          isDisabled={refreshFromSiigo.isPending}
+                        >
+                          <ArrowRotateRight
+                            className="size-4 shrink-0 text-muted"
+                            aria-hidden="true"
+                          />
+                          <Label>Actualizar</Label>
+                        </Dropdown.Item>
+                      )}
+                      {canDelete && (
+                        <Dropdown.Item id="delete" textValue="Eliminar producto" variant="danger">
+                          <TrashBin className="size-4 shrink-0 text-danger" aria-hidden="true" />
+                          <Label>Eliminar</Label>
+                        </Dropdown.Item>
+                      )}
                     </Dropdown.Section>
                   )}
                 </Dropdown.Menu>
@@ -513,7 +524,7 @@ export function InventoryPage() {
         ),
       },
     ],
-    [isAdmin, refreshFromSiigo, synchronizeProduct],
+    [canDelete, canUpdate, refreshFromSiigo, synchronizeProduct],
   );
 
   const table = useTable({
@@ -636,28 +647,32 @@ export function InventoryPage() {
             <Typography.Heading level={2}>Todos los productos</Typography.Heading>
             <Chip color="default">{pagination?.total ?? 0}</Chip>
           </div>
-          {isAdmin && (
+          {(canUpdate || canCreate) && (
             <div className="inventory-heading-actions">
-              <Button
-                variant="secondary"
-                isPending={createRefreshJob.isPending || isRefreshActive}
-                isDisabled={createRefreshJob.isPending || isRefreshActive}
-                aria-label="Actualizar todos los productos desde Siigo"
-                onPress={startProductRefresh}
-              >
-                <ArrowRotateRight width={17} height={17} />
-                {isRefreshActive ? 'Actualizando…' : 'Actualizar'}
-              </Button>
-              {importStatusQuery.data?.enabled && (
+              {canUpdate && (
+                <Button
+                  variant="secondary"
+                  isPending={createRefreshJob.isPending || isRefreshActive}
+                  isDisabled={createRefreshJob.isPending || isRefreshActive}
+                  aria-label="Actualizar todos los productos desde Siigo"
+                  onPress={startProductRefresh}
+                >
+                  <ArrowRotateRight width={17} height={17} />
+                  {isRefreshActive ? 'Actualizando…' : 'Actualizar'}
+                </Button>
+              )}
+              {canCreate && importStatusQuery.data?.enabled && (
                 <Button variant="secondary" onPress={() => setImportOpen(true)}>
                   <ArrowUpFromLine width={17} height={17} />
                   Importar CSV
                 </Button>
               )}
-              <Button variant="primary" onPress={() => setLinkOpen(true)}>
-                <Link width={17} height={17} />
-                Vincular producto
-              </Button>
+              {canCreate && (
+                <Button variant="primary" onPress={() => setLinkOpen(true)}>
+                  <Link width={17} height={17} />
+                  Vincular producto
+                </Button>
+              )}
             </div>
           )}
         </header>
@@ -768,7 +783,7 @@ export function InventoryPage() {
           </SearchField>
         </div>
 
-        {isAdmin && selectedCount > 0 && (
+        {canSelect && selectedCount > 0 && (
           <div className="inventory-bulk-actions" role="toolbar" aria-label="Acciones en lote">
             <span className="inventory-bulk-count">{selectedCount}</span>
             <Button
@@ -781,19 +796,23 @@ export function InventoryPage() {
               <ArrowDownToLine width={16} height={16} />
               Exportar
             </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              isDisabled={synchronizeSelectedProducts.isPending}
-              onPress={startBulkSynchronization}
-            >
-              <ArrowRotateRight width={16} height={16} />
-              Sincronizar
-            </Button>
-            <Button size="sm" variant="danger" onPress={() => setBulkDeleteOpen(true)}>
-              <TrashBin width={16} height={16} />
-              Borrar
-            </Button>
+            {canUpdate && (
+              <Button
+                size="sm"
+                variant="ghost"
+                isDisabled={synchronizeSelectedProducts.isPending}
+                onPress={startBulkSynchronization}
+              >
+                <ArrowRotateRight width={16} height={16} />
+                Sincronizar
+              </Button>
+            )}
+            {canDelete && (
+              <Button size="sm" variant="danger" onPress={() => setBulkDeleteOpen(true)}>
+                <TrashBin width={16} height={16} />
+                Borrar
+              </Button>
+            )}
             <Button
               isIconOnly
               size="sm"
@@ -826,14 +845,14 @@ export function InventoryPage() {
             <Table.ScrollContainer>
               <Table.Content
                 aria-label="Productos del inventario"
-                selectionMode={isAdmin ? 'multiple' : 'none'}
-                selectedKeys={isAdmin ? currentPageSelection : new Set()}
-                onSelectionChange={isAdmin ? updatePageSelection : undefined}
+                selectionMode={canSelect ? 'multiple' : 'none'}
+                selectedKeys={canSelect ? currentPageSelection : new Set()}
+                onSelectionChange={canSelect ? updatePageSelection : undefined}
                 sortDescriptor={sortDescriptor}
                 onSortChange={updateStockSort}
               >
                 <Table.Header>
-                  {isAdmin && (
+                  {canSelect && (
                     <Table.Column id="selection" className="inventory-selection-column">
                       <Checkbox
                         slot="selection"
@@ -893,7 +912,7 @@ export function InventoryPage() {
                 >
                   {table.getRowModel().rows.map((row) => (
                     <Table.Row key={row.original.id} id={row.original.id}>
-                      {isAdmin && (
+                      {canSelect && (
                         <Table.Cell
                           className="inventory-selection-cell"
                           onPointerDown={(event) => event.stopPropagation()}
@@ -1046,12 +1065,12 @@ export function InventoryPage() {
         </Modal.Backdrop>
       </Modal>
 
-      {isAdmin && <LinkProductModal isOpen={linkOpen} onOpenChange={setLinkOpen} />}
-      {isAdmin && importStatusQuery.data?.enabled && (
+      {canCreate && <LinkProductModal isOpen={linkOpen} onOpenChange={setLinkOpen} />}
+      {canCreate && importStatusQuery.data?.enabled && (
         <ProductImportModal isOpen={importOpen} onOpenChange={setImportOpen} />
       )}
 
-      {isAdmin && (
+      {canDelete && (
         <AlertDialog
           isOpen={bulkDeleteOpen}
           onOpenChange={(isOpen) => {

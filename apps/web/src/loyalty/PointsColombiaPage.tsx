@@ -47,7 +47,7 @@ import {
   pointsRedemptionMinimum,
   redemptionProblem,
 } from '@sevale/shared';
-import { hasPermission } from '@sevale/permissions';
+import { hasGlobalScope, hasPermission } from '@sevale/permissions';
 import { Chip } from '../components/Chip';
 import { Input } from '../components/Input';
 import { getPaginationItems, Pagination } from '../components/Pagination';
@@ -99,8 +99,8 @@ function otpCountdown(seconds: number): string {
 }
 
 /**
- * Panel de Puntos Colombia. Lo operan ADMIN y COMMERCIAL; revocar, eliminar, conciliar y las
- * facturas UAT se ocultan por permiso. `PCO_ADMIN_ONLY` sigue pudiendo cerrarlo en el backend.
+ * Panel de Puntos Colombia. Lo operan ADMIN, SUPERVISOR y COMMERCIAL; revocar, eliminar, conciliar
+ * y las facturas UAT se ocultan por permiso. `PCO_ADMIN_ONLY` sigue pudiendo cerrarlo en el backend.
  */
 export function PointsColombiaPage() {
   const queryClient = useQueryClient();
@@ -118,12 +118,12 @@ export function PointsColombiaPage() {
   // Conciliar un resultado ambiguo cambia el estado de una operación financiera sin llamar al
   // proveedor: es una acción de administración, después de validar con Puntos Colombia.
   const canReconcilePoints = Boolean(user && hasPermission(user.role, 'loyalty.reconcile'));
-  // El vendedor solo lo usa la administración: un comercial opera sus propias facturas y la columna
-  // le repetiría su propio nombre en todas las filas.
-  const isAdmin = user?.role === 'ADMIN';
+  // El alcance global (ADMIN y SUPERVISOR) ve las facturas de todos y puede elegir a nombre de
+  // quién opera; el comercial solo opera las suyas y la columna le repetiría su propio nombre.
+  const hasGlobalAccess = Boolean(user && hasGlobalScope(user.role));
   // La columna Comercial no se renderiza para el comercial (ni mientras no se sabe el rol). Esperar
   // a que cargue el usuario evita que la cabecera y las celdas cuenten columnas distintas.
-  const showsOwnerColumn = !userLoading && isAdmin;
+  const showsOwnerColumn = !userLoading && hasGlobalAccess;
   const [status, setStatus] = useState<PointsStatusFilter>('all');
   const [search, setSearch] = useState('');
   const [dateRange, setDateRange] = useState<DateRangeValue | null>(null);
@@ -174,9 +174,9 @@ export function PointsColombiaPage() {
   const prefixesQuery = useQuery({
     queryKey: ['points-colombia', 'prefixes'],
     queryFn: pointsColombiaApi.prefixes,
-    // Solo la administración elige a nombre de quién opera; el comercial usa su propio prefijo en
-    // el servidor y no necesita ver la lista de comerciales.
-    enabled: isAdmin,
+    // Solo los roles con alcance global eligen a nombre de quién operan; el comercial usa su propio
+    // prefijo en el servidor y no necesita ver la lista de comerciales.
+    enabled: hasGlobalAccess,
     staleTime: 5 * 60_000,
   });
   const configQuery = useQuery({
@@ -272,7 +272,7 @@ export function PointsColombiaPage() {
           </Select>
           {/* El comercial ya ve solo sus filas, así que el filtro por comercial no le sirve y
               expondría los nombres de sus colegas. */}
-          {isAdmin && sellerOptions.length > 1 && (
+          {hasGlobalAccess && sellerOptions.length > 1 && (
             <Select
               aria-label="Filtrar por comercial"
               value={ownerId}
@@ -1631,7 +1631,7 @@ function InvoiceSearchModal({
   onRegistered: (invoice: PointsInvoiceRecord) => void;
 }) {
   const { user } = useCurrentUser();
-  const isAdmin = user?.role === 'ADMIN';
+  const hasGlobalAccess = Boolean(user && hasGlobalScope(user.role));
   const [number, setNumber] = useState('');
   const [ownerId, setOwnerId] = useState('');
   const [error, setError] = useState('');
@@ -1649,11 +1649,12 @@ function InvoiceSearchModal({
 
   const preview = searchMutation.data;
   /**
-   * Elegir a nombre de quién se opera es cosa del administrador: el comercial siempre trabaja con su
-   * propio prefijo y solo escribe el número. Antes el selector aparecía para todos en cuanto había
-   * más de un prefijo configurado, y en producción eso le mostraba al comercial los de sus colegas.
+   * Elegir a nombre de quién se opera es de los roles con alcance global (ADMIN y SUPERVISOR): el
+   * comercial siempre trabaja con su propio prefijo y solo escribe el número. Antes el selector
+   * aparecía para todos en cuanto había más de un prefijo configurado, y en producción eso le
+   * mostraba al comercial los de sus colegas.
    */
-  const needsOwner = isAdmin && prefixes.length > 1;
+  const needsOwner = hasGlobalAccess && prefixes.length > 1;
   const close = () => {
     setNumber('');
     setOwnerId('');
@@ -3586,12 +3587,12 @@ function AttachInvoiceModal({
   const [number, setNumber] = useState('');
   const [ownerId, setOwnerId] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const isAdmin = user?.role === 'ADMIN';
+  const hasGlobalAccess = Boolean(user && hasGlobalScope(user.role));
 
   const prefixesQuery = useQuery({
     queryKey: ['points-colombia', 'prefixes'],
     queryFn: () => pointsColombiaApi.prefixes(),
-    enabled: isAdmin,
+    enabled: hasGlobalAccess,
   });
 
   const attach = useMutation({
@@ -3662,7 +3663,7 @@ function AttachInvoiceModal({
                   </SearchField.Group>
                 </SearchField>
               </div>
-              {isAdmin && (
+              {hasGlobalAccess && (
                 <div className="customer-field">
                   <Label>Comercial</Label>
                   <Select

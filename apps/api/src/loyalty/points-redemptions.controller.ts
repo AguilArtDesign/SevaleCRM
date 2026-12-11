@@ -17,6 +17,7 @@ import {
   pointsRedemptionSchema,
 } from '@sevale/validation';
 import type { ZodType } from 'zod';
+import { hasGlobalScope } from '@sevale/permissions';
 import type { AuthenticatedRequest } from '../auth/auth.guard.js';
 import { RequirePermissions } from '../permissions/require-permissions.decorator.js';
 import { puntosColombiaAdminOnly } from '../integrations/puntos-colombia/puntos-colombia-config.js';
@@ -46,7 +47,7 @@ export class PointsRedemptionsController {
 
   private user(request: AuthenticatedRequest): SessionUser {
     const { id, role } = request.auth.user;
-    if (puntosColombiaAdminOnly() && role !== 'ADMIN') {
+    if (puntosColombiaAdminOnly() && !hasGlobalScope(role)) {
       throw new ForbiddenException({
         success: false,
         error: {

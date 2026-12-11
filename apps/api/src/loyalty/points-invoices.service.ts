@@ -21,6 +21,7 @@ import type {
   PointsUatInvoiceInput,
 } from '@sevale/validation';
 import { describePointsError } from '@sevale/shared';
+import { hasGlobalScope } from '@sevale/permissions';
 import {
   SiigoService,
   type SiigoInvoice,
@@ -387,11 +388,12 @@ export class PointsInvoicesService {
     const diagnosis = user.role === 'ADMIN';
     /**
      * El comercial solo ve lo suyo: el filtro por comercial no se toma del navegador, se fuerza al
-     * usuario de la sesión. El administrador conserva el filtro opcional de la barra y, sin él, ve
-     * todo el panel.
+     * usuario de la sesión. Los roles con alcance global (ADMIN y SUPERVISOR) conservan el filtro
+     * opcional de la barra y, sin él, ven todo el panel.
      */
-    const scopedQuery: PointsInvoiceListQuery =
-      user.role === 'ADMIN' ? query : { ...query, ownerId: user.id };
+    const scopedQuery: PointsInvoiceListQuery = hasGlobalScope(user.role)
+      ? query
+      : { ...query, ownerId: user.id };
     /**
      * El panel muestra dos operaciones distintas. Cada tabla aporta sus filas y se mezclan aquí: la
      * página no se puede pedir a una sola tabla porque una acumulación y una redención del mismo día
@@ -591,8 +593,9 @@ export class PointsInvoicesService {
       );
     }
     // La pertenencia se comprueba contra el seller que devuelve Siigo, no contra el prefijo: varios
-    // sellers comparten prefijo y compartirlo no da acceso a sus facturas.
-    if (user.role !== 'ADMIN' && sellerId !== invoice.sellerId) {
+    // sellers comparten prefijo y compartirlo no da acceso a sus facturas. Los roles con alcance
+    // global operan en nombre de cualquier comercial.
+    if (!hasGlobalScope(user.role) && sellerId !== invoice.sellerId) {
       throw businessError(
         ForbiddenException,
         'POINTS_INVOICE_NOT_OWNED',
@@ -628,7 +631,7 @@ export class PointsInvoicesService {
         `No encontramos la factura ${name} en Siigo.`,
       );
     }
-    if (user.role !== 'ADMIN' && sellerId !== invoice.sellerId) {
+    if (!hasGlobalScope(user.role) && sellerId !== invoice.sellerId) {
       throw businessError(
         ForbiddenException,
         'POINTS_INVOICE_NOT_OWNED',
@@ -1022,15 +1025,16 @@ export class PointsInvoicesService {
   }
 
   /**
-   * El prefijo sale del usuario que opera. El administrador puede elegir a nombre de quién trabaja,
-   * y lo hace por **usuario del CRM** y no por seller: varios comerciales comparten el mismo seller
-   * desde que el negocio cerró cuentas de Siigo, así que el seller ya no identifica a una persona.
+   * El prefijo sale del usuario que opera. Los roles con alcance global (ADMIN y SUPERVISOR)
+   * pueden elegir a nombre de quién trabajan, y lo hacen por **usuario del CRM** y no por seller:
+   * varios comerciales comparten el mismo seller desde que el negocio cerró cuentas de Siigo, así
+   * que el seller ya no identifica a una persona.
    */
   async resolveInvoicePrefix(
     user: SessionUser,
     requestedOwnerId?: string,
   ): Promise<{ prefix: string; sellerId: number | null; ownerId: string }> {
-    if (user.role === 'ADMIN' && requestedOwnerId) {
+    if (hasGlobalScope(user.role) && requestedOwnerId) {
       const owner = await this.invoices
         .invoicePrefixes()
         .then((rows) => rows.find((row) => row.id === requestedOwnerId));
@@ -1060,13 +1064,14 @@ export class PointsInvoicesService {
    * compararlo dejaría que uno operara las facturas del otro. El correo del CRM sí es único por
    * persona, y es lo que distingue a dos usuarios con el mismo seller.
    *
-   * El administrador no pasa por aquí: opera en nombre de cualquiera.
+   * Los roles con alcance global (ADMIN y SUPERVISOR) no pasan por aquí: operan en nombre de
+   * cualquiera.
    */
   private assertOwned(
     invoice: { source: string; createdByUserId: string | null },
     user: SessionUser,
   ) {
-    if (invoice.source !== 'SIIGO' || user.role === 'ADMIN') return;
+    if (invoice.source !== 'SIIGO' || hasGlobalScope(user.role)) return;
     if (invoice.createdByUserId !== user.id) {
       throw businessError(
         ForbiddenException,
