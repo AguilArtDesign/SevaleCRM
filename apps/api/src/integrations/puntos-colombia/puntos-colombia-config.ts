@@ -39,9 +39,9 @@ export function puntosColombiaHeaders(config: PuntosColombiaConfig, token: strin
 }
 
 /**
- * Interruptor de administración del panel. Con `false`, los usuarios no administradores con los
- * permisos del panel pueden operarlo; con `true` (o ausente), solo ADMIN. Permite cerrarlo sin
- * desplegar código.
+ * Interruptor de administración del panel. Con `false`, cualquier usuario con los permisos del panel
+ * puede operarlo; con `true` (o ausente), solo los roles con alcance global (ADMIN y SUPERVISOR).
+ * Permite cerrarlo sin desplegar código.
  */
 export function puntosColombiaAdminOnly(): boolean {
   const value = process.env.PCO_ADMIN_ONLY?.trim().toLowerCase();

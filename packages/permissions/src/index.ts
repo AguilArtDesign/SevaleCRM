@@ -1,4 +1,4 @@
-export const roles = ['ADMIN', 'COMMERCIAL', 'LOGISTICS'] as const;
+export const roles = ['ADMIN', 'SUPERVISOR', 'COMMERCIAL', 'LOGISTICS'] as const;
 
 export const permissions = [
   'users.read',
@@ -16,7 +16,7 @@ export const permissions = [
   'customers.disable',
   'customers.delete',
   'customers.sync',
-  // Traza de responsabilidades del cliente. Solo el administrador: sirve para auditar a los
+  // Traza de responsabilidades del cliente. Administración y supervisión: sirve para auditar a los
   // comerciales y el propio comercial no debería poder consultar ni interpretar ese historial.
   'customers.activity.read',
   'orders.read',
@@ -27,8 +27,8 @@ export const permissions = [
   'orders.shipping.update',
   'orders.siigo_quote.create',
   'orders.sync.retry',
-  // Traza de responsabilidades del pedido. Solo el administrador, por la misma razón que la del
-  // cliente: sirve para auditar a los comerciales.
+  // Traza de responsabilidades del pedido. Administración y supervisión, por la misma razón que la
+  // del cliente: sirve para auditar a los comerciales.
   'orders.activity.read',
   // Novedades escritas sobre un pedido. Cualquier rol que vea Pedidos puede aportar; borrar queda
   // reservado a la administración, igual que el seguimiento de Convenios.
@@ -96,6 +96,46 @@ export type Permission = (typeof permissions)[number];
 
 export const rolePermissions = {
   ADMIN: permissions,
+  // Supervisor: opera la mayor parte del CRM con alcance global, pero sin las funciones exclusivas
+  // de ADMIN: usuarios, borrados, conciliación y anulación de Puntos Colombia, facturas UAT y la
+  // bitácora de integraciones. Ve las trazas de actividad para supervisar a los comerciales.
+  SUPERVISOR: [
+    'inventory.read',
+    'inventory.create',
+    'inventory.update',
+    'customers.read',
+    'customers.create',
+    'customers.update',
+    'customers.sync',
+    'customers.activity.read',
+    'orders.read',
+    'orders.create',
+    'orders.update',
+    'orders.complete',
+    'orders.shipping.update',
+    'orders.siigo_quote.create',
+    'orders.sync.retry',
+    'orders.comments.create',
+    'orders.activity.read',
+    'coupons.read',
+    'coupons.create',
+    'coupons.update',
+    'coupons.sync',
+    'agreements.read',
+    'agreements.create',
+    'agreements.update',
+    'agreements.comments.create',
+    'agreements.tasks.create',
+    'agreements.tasks.update',
+    'prospects.read',
+    'prospects.create',
+    'prospects.update',
+    'prospects.convert',
+    'loyalty.read',
+    'loyalty.accrue',
+    'loyalty.redeem',
+    'shipments.read',
+  ],
   COMMERCIAL: [
     'inventory.read',
     'customers.read',
@@ -143,4 +183,13 @@ export const rolePermissions = {
 
 export function hasPermission(role: Role, permission: Permission): boolean {
   return (rolePermissions[role] as readonly Permission[]).includes(permission);
+}
+
+/**
+ * Roles con alcance sobre el trabajo de todos los comerciales: ven y operan registros ajenos, por
+ * ejemplo las facturas de Puntos Colombia de cualquier vendedor. No reemplaza a los permisos: el
+ * supervisor tiene alcance global, pero solo ejecuta las acciones de su matriz.
+ */
+export function hasGlobalScope(role: string): boolean {
+  return role === 'ADMIN' || role === 'SUPERVISOR';
 }

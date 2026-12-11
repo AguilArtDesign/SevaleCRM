@@ -68,7 +68,7 @@ export class AuthService {
       user: {
         additionalFields: {
           role: {
-            type: ['ADMIN', 'COMMERCIAL', 'LOGISTICS'],
+            type: ['ADMIN', 'SUPERVISOR', 'COMMERCIAL', 'LOGISTICS'],
             input: false,
             defaultValue: 'COMMERCIAL',
           },

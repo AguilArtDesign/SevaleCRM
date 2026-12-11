@@ -25,7 +25,7 @@ export const otpLoginSchema = z.object({
   otp: otpSchema,
 });
 
-export const roleSchema = z.enum(['ADMIN', 'COMMERCIAL', 'LOGISTICS']);
+export const roleSchema = z.enum(['ADMIN', 'SUPERVISOR', 'COMMERCIAL', 'LOGISTICS']);
 
 const sellerIdValueSchema = z.coerce
   .number({ error: 'Ingresa el seller id de Siigo.' })

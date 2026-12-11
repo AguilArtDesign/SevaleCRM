@@ -8,6 +8,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
+import { hasGlobalScope } from '@sevale/permissions';
 import {
   amountForRedemptionPoints,
   pointsForAccrualAmount,
@@ -539,15 +540,16 @@ export class PointsRedemptionsService {
       );
     }
     // La redención pertenece al comercial que la hizo, no al seller de Siigo: varios comparten seller
-    // desde que el negocio cerró cuentas, y ahí el único que distingue es el usuario del CRM.
-    if (user.role !== 'ADMIN' && redemption.createdByUserId !== user.id) {
+    // desde que el negocio cerró cuentas, y ahí el único que distingue es el usuario del CRM. Los
+    // roles con alcance global (ADMIN y SUPERVISOR) operan en nombre de cualquiera.
+    if (!hasGlobalScope(user.role) && redemption.createdByUserId !== user.id) {
       throw businessError(
         ForbiddenException,
         'POINTS_REDEMPTION_NOT_OWNED',
         'La redención pertenece a otro comercial.',
       );
     }
-    if (user.role !== 'ADMIN' && sellerId !== invoice.sellerId) {
+    if (!hasGlobalScope(user.role) && sellerId !== invoice.sellerId) {
       throw businessError(
         ForbiddenException,
         'POINTS_INVOICE_NOT_OWNED',
@@ -793,7 +795,8 @@ export class PointsRedemptionsService {
       );
     }
     // Igual que al asociar la factura: la redención es del comercial que la hizo, no del seller.
-    if (user.role !== 'ADMIN' && redemption.createdByUserId !== user.id) {
+    // Los roles con alcance global (ADMIN y SUPERVISOR) operan en nombre de cualquiera.
+    if (!hasGlobalScope(user.role) && redemption.createdByUserId !== user.id) {
       throw businessError(
         ForbiddenException,
         'POINTS_REDEMPTION_NOT_OWNED',

@@ -12,6 +12,7 @@ enum Role {
   ADMIN
   COMMERCIAL
   LOGISTICS
+  SUPERVISOR
 }
 
 enum Store {

@@ -32,6 +32,7 @@ import {
   TrashBin,
   Xmark,
 } from '@gravity-ui/icons';
+import { hasPermission } from '@sevale/permissions';
 import {
   customerCountryFlagPath,
   getCustomerCountries,
@@ -371,8 +372,14 @@ function CustomerDetail({
 export function CustomersPage() {
   const queryClient = useQueryClient();
   const { user } = useCurrentUser();
+  // La administración conserva las acciones exclusivas (exportar, eliminar, diagnósticos); el
+  // resto de la pantalla se gatea por permiso para que el supervisor herede la operación diaria.
   const isAdmin = user?.role === 'ADMIN';
-  const canManageCustomers = isAdmin || user?.role === 'COMMERCIAL';
+  const canManageCustomers = Boolean(
+    user &&
+    (hasPermission(user.role, 'customers.create') || hasPermission(user.role, 'customers.update')),
+  );
+  const canViewActivity = Boolean(user && hasPermission(user.role, 'customers.activity.read'));
   const [searchDraft, setSearchDraft] = useState('');
   const [filters, setFilters] = useState<Filters>(initialFilters);
   const [formOpen, setFormOpen] = useState(false);
@@ -971,7 +978,7 @@ export function CustomersPage() {
                                 if (String(key) === 'view') setSelectedId(customer.id);
                                 if (String(key) === 'edit' && canManageCustomers)
                                   openEdit(customer);
-                                if (String(key) === 'activity' && isAdmin) {
+                                if (String(key) === 'activity' && canViewActivity) {
                                   setActivityTarget(customer);
                                 }
                                 if (String(key) === 'delete' && isAdmin) {
@@ -994,27 +1001,31 @@ export function CustomersPage() {
                                   </Dropdown.Item>
                                 )}
                               </Dropdown.Section>
-                              {isAdmin && <Separator />}
-                              {isAdmin && (
+                              {(canViewActivity || isAdmin) && <Separator />}
+                              {(canViewActivity || isAdmin) && (
                                 <Dropdown.Section>
-                                  <Dropdown.Item id="activity" textValue="Ver actividad">
-                                    <ClockArrowRotateLeft
-                                      className="size-4 shrink-0 text-muted"
-                                      aria-hidden="true"
-                                    />
-                                    <Label>Actividad</Label>
-                                  </Dropdown.Item>
-                                  <Dropdown.Item
-                                    id="delete"
-                                    textValue="Eliminar cliente"
-                                    variant="danger"
-                                  >
-                                    <TrashBin
-                                      className="size-4 shrink-0 text-danger"
-                                      aria-hidden="true"
-                                    />
-                                    <Label>Eliminar</Label>
-                                  </Dropdown.Item>
+                                  {canViewActivity && (
+                                    <Dropdown.Item id="activity" textValue="Ver actividad">
+                                      <ClockArrowRotateLeft
+                                        className="size-4 shrink-0 text-muted"
+                                        aria-hidden="true"
+                                      />
+                                      <Label>Actividad</Label>
+                                    </Dropdown.Item>
+                                  )}
+                                  {isAdmin && (
+                                    <Dropdown.Item
+                                      id="delete"
+                                      textValue="Eliminar cliente"
+                                      variant="danger"
+                                    >
+                                      <TrashBin
+                                        className="size-4 shrink-0 text-danger"
+                                        aria-hidden="true"
+                                      />
+                                      <Label>Eliminar</Label>
+                                    </Dropdown.Item>
+                                  )}
                                 </Dropdown.Section>
                               )}
                             </Dropdown.Menu>
@@ -1213,7 +1224,7 @@ export function CustomersPage() {
 
       <CustomerOrderPanel order={selectedOrder} onClose={() => setSelectedOrder(null)} />
 
-      {isAdmin && (
+      {canViewActivity && (
         <CustomerActivityModal customer={activityTarget} onClose={() => setActivityTarget(null)} />
       )}
 

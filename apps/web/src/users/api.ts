@@ -1,7 +1,7 @@
 import type { CreateUserInput, UpdateUserInput } from '@sevale/validation';
 import { apiUrl } from '../config/api-url';
 
-export type UserRole = 'ADMIN' | 'COMMERCIAL' | 'LOGISTICS';
+export type UserRole = 'ADMIN' | 'SUPERVISOR' | 'COMMERCIAL' | 'LOGISTICS';
 
 export type UserRecord = {
   id: string;

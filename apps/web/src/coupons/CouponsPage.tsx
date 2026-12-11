@@ -194,6 +194,9 @@ export function CouponsPage() {
   const canUpdate = Boolean(role && hasPermission(role, 'coupons.update'));
   const canDelete = Boolean(role && hasPermission(role, 'coupons.delete'));
   const canSync = Boolean(role && hasPermission(role, 'coupons.sync'));
+  // La columna de acciones existe si hay algo que hacer en ella; el diagnóstico sigue siendo solo
+  // del administrador.
+  const showsActions = canSync || canUpdate || canDelete || isAdmin;
   const [coupons, setCoupons] = useState<CouponRecord[]>([]);
   const [searchDraft, setSearchDraft] = useState('');
   const [search, setSearch] = useState('');
@@ -510,7 +513,7 @@ export function CouponsPage() {
                   <Table.Column>Uso / Límite</Table.Column>
                   <Table.Column>Caducidad</Table.Column>
                   <Table.Column>Sincronización</Table.Column>
-                  {isAdmin && (
+                  {showsActions && (
                     <Table.Column className="inventory-actions-column">Acciones</Table.Column>
                   )}
                 </Table.Header>
@@ -585,7 +588,7 @@ export function CouponsPage() {
                           {syncStates[listedCoupon.syncStatus].label}
                         </Chip>
                       </Table.Cell>
-                      {isAdmin && (
+                      {showsActions && (
                         <Table.Cell
                           onClick={(event) => event.stopPropagation()}
                           onPointerDown={(event) => event.stopPropagation()}

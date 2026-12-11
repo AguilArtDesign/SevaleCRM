@@ -19,6 +19,7 @@ import {
   pointsUatInvoiceSchema,
 } from '@sevale/validation';
 import type { ZodType } from 'zod';
+import { hasGlobalScope } from '@sevale/permissions';
 import type { AuthenticatedRequest } from '../auth/auth.guard.js';
 import { RequirePermissions } from '../permissions/require-permissions.decorator.js';
 import {
@@ -40,8 +41,8 @@ function parseInput<T>(schema: ZodType<T>, input: unknown): T {
 }
 
 /**
- * Panel de Puntos Colombia. `loyalty.read` da acceso; ADMIN y COMMERCIAL lo tienen. La bandera
- * `PCO_ADMIN_ONLY` permite cerrarlo a los no administradores sin desplegar código.
+ * Panel de Puntos Colombia. `loyalty.read` da acceso; ADMIN, SUPERVISOR y COMMERCIAL lo tienen. La
+ * bandera `PCO_ADMIN_ONLY` permite cerrarlo a quien no tenga alcance global sin desplegar código.
  */
 @Controller('points-colombia')
 @RequirePermissions('loyalty.read')
@@ -50,7 +51,7 @@ export class PointsInvoicesController {
 
   private user(request: AuthenticatedRequest): SessionUser {
     const { id, role } = request.auth.user;
-    if (puntosColombiaAdminOnly() && role !== 'ADMIN') {
+    if (puntosColombiaAdminOnly() && !hasGlobalScope(role)) {
       throw new ForbiddenException({
         success: false,
         error: {

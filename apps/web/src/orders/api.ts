@@ -363,7 +363,7 @@ export type OrderCommentsResponse = {
 export type MentionableUserRecord = {
   id: string;
   name: string;
-  role: 'ADMIN' | 'COMMERCIAL' | 'LOGISTICS';
+  role: 'ADMIN' | 'SUPERVISOR' | 'COMMERCIAL' | 'LOGISTICS';
 };
 
 type ApiErrorBody = { message?: string; error?: { message?: string } };

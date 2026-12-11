@@ -37,6 +37,7 @@ const emptyValue = '--';
 const roleFilterOptions: { value: UserRole | ''; label: string }[] = [
   { value: '', label: 'Todos los roles' },
   { value: 'ADMIN', label: 'Administrador' },
+  { value: 'SUPERVISOR', label: 'Supervisor' },
   { value: 'COMMERCIAL', label: 'Comercial' },
   { value: 'LOGISTICS', label: 'Logística' },
 ];
@@ -46,6 +47,12 @@ const roleOptions: { value: UserRole; label: string; description: string }[] = [
     value: 'ADMIN',
     label: 'Administrador',
     description: 'Acceso completo y administración de usuarios.',
+  },
+  {
+    value: 'SUPERVISOR',
+    label: 'Supervisor',
+    description:
+      'Ve todo el CRM y opera la operación diaria, sin administrar usuarios ni ejecutar acciones destructivas.',
   },
   {
     value: 'COMMERCIAL',
@@ -61,6 +68,7 @@ const roleOptions: { value: UserRole; label: string; description: string }[] = [
 
 const roleLabels: Record<UserRole, string> = {
   ADMIN: 'Administrador',
+  SUPERVISOR: 'Supervisor',
   COMMERCIAL: 'Comercial',
   LOGISTICS: 'Logística',
 };
