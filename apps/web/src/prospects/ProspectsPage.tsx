@@ -15,12 +15,9 @@ import {
   Checkbox,
   Drawer,
   Dropdown,
-  EmptyState,
   Label,
   ListBox,
-  SearchField,
   Separator,
-  Spinner,
   Table,
   toast,
   type Selection,
@@ -42,7 +39,9 @@ import { customerCountryFlagPath } from '@sevale/shared';
 import type { CreateCustomerInput } from '@sevale/validation';
 import { Chip } from '../components/Chip';
 import { getPaginationItems, Pagination } from '../components/Pagination';
+import { SearchInput } from '../components/SearchInput';
 import { Select } from '../components/Select';
+import { TableEmptyState, TableLoadingState } from '../components/TableEmptyState';
 import { useFormattedPhone } from '../components/useFormattedPhone';
 import { CustomerAutocomplete } from '../customers/CustomerAutocomplete';
 import { CustomerForm, type CustomerFormPrefill } from '../customers/CustomerForm';
@@ -630,22 +629,13 @@ export function ProspectsPage() {
           )}
         </div>
         <div className="customers-search">
-          <SearchField
+          <SearchInput
+            ariaLabel="Buscar prospectos"
+            placeholder="Buscar nombre, empresa, documento…"
             value={searchDraft}
-            onChange={setSearchDraft}
-            onSubmit={() => applySearch(searchDraft)}
-            onClear={() => {
-              setSearchDraft('');
-              applySearch('');
-            }}
-            aria-label="Buscar prospectos"
-          >
-            <SearchField.Group>
-              <SearchField.SearchIcon />
-              <SearchField.Input placeholder="Buscar nombre, empresa, documento…" />
-              <SearchField.ClearButton />
-            </SearchField.Group>
-          </SearchField>
+            onValueChange={setSearchDraft}
+            onSearch={applySearch}
+          />
         </div>
       </div>
 
@@ -720,16 +710,12 @@ export function ProspectsPage() {
               <Table.Body
                 renderEmptyState={() =>
                   listQuery.isPending ? (
-                    <div className="customers-empty">
-                      <Spinner />
-                      <span>Cargando prospectos…</span>
-                    </div>
+                    <TableLoadingState label="Cargando prospectos…" />
                   ) : (
-                    <EmptyState className="customers-empty">
-                      <PersonMagnifier width={28} height={28} />
-                      <strong>No encontramos prospectos</strong>
-                      <span>Prueba con otra búsqueda o cambia los filtros.</span>
-                    </EmptyState>
+                    <TableEmptyState
+                      icon={<PersonMagnifier />}
+                      description="No encontramos prospectos"
+                    />
                   )
                 }
               >

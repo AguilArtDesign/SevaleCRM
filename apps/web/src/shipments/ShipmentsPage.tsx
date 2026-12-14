@@ -6,13 +6,10 @@ import {
   DateField,
   DateRangePicker,
   Dropdown,
-  EmptyState,
   Label,
   ListBox,
   RangeCalendar,
-  SearchField,
   Separator,
-  Spinner,
   Table,
   toast,
 } from '@heroui/react';
@@ -38,7 +35,9 @@ import { hasPermission } from '@sevale/permissions';
 import type { UpdateShipmentInput } from '@sevale/validation';
 import { Chip } from '../components/Chip';
 import { getPaginationItems, Pagination } from '../components/Pagination';
+import { SearchInput } from '../components/SearchInput';
 import { Select } from '../components/Select';
+import { TableEmptyState, TableLoadingState } from '../components/TableEmptyState';
 import { ordersApi } from '../orders/api';
 import { formattedDate, formattedMoneyWithCode, StoreChip } from '../orders/presentation';
 import { OrderCommentsModal } from '../orders/OrderCommentsModal';
@@ -257,25 +256,14 @@ export function ShipmentsPage() {
           </DateRangePicker>
         </div>
 
-        <SearchField
+        <SearchInput
+          ariaLabel="Buscar envíos"
           className="shipments-search"
+          placeholder="Orden, cliente, guía, cotización…"
           value={searchDraft}
-          onChange={(value) => {
-            setSearchDraft(value);
-            setFilters((current) => ({ ...current, search: value.trim(), page: 1 }));
-          }}
-          onClear={() => {
-            setSearchDraft('');
-            setFilters((current) => ({ ...current, search: '', page: 1 }));
-          }}
-          aria-label="Buscar envíos"
-        >
-          <SearchField.Group>
-            <SearchField.SearchIcon />
-            <SearchField.Input placeholder="Orden, cliente, guía, cotización…" />
-            <SearchField.ClearButton />
-          </SearchField.Group>
-        </SearchField>
+          onValueChange={setSearchDraft}
+          onSearch={(value) => setFilters((current) => ({ ...current, search: value, page: 1 }))}
+        />
       </div>
 
       {shipmentsQuery.isError ? (
@@ -303,18 +291,9 @@ export function ShipmentsPage() {
               <Table.Body
                 renderEmptyState={() =>
                   shipmentsQuery.isPending ? (
-                    <div className="orders-empty">
-                      <Spinner />
-                      <span>Cargando envíos…</span>
-                    </div>
+                    <TableLoadingState label="Cargando envíos…" />
                   ) : (
-                    <EmptyState className="orders-empty">
-                      <Car width={28} height={28} />
-                      <strong>No hay envíos por despachar</strong>
-                      <span>
-                        Aparecen las operaciones que ya tienen cotización creada en Siigo.
-                      </span>
-                    </EmptyState>
+                    <TableEmptyState icon={<Car />} description="No hay envíos por despachar" />
                   )
                 }
               >

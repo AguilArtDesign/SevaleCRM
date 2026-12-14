@@ -8,12 +8,10 @@ import {
   Button,
   Checkbox,
   Dropdown,
-  EmptyState,
   Label,
   ListBox,
   Modal,
   Popover,
-  SearchField,
   Separator,
   Skeleton,
   Table,
@@ -40,7 +38,9 @@ import { hasPermission } from '@sevale/permissions';
 import { Chip } from '../components/Chip';
 import { getPaginationItems, Pagination } from '../components/Pagination';
 import { ProductImage } from '../components/ProductImage';
+import { SearchInput } from '../components/SearchInput';
 import { Select } from '../components/Select';
+import { TableEmptyState } from '../components/TableEmptyState';
 import {
   inventoryApi,
   type ProductFilters,
@@ -763,24 +763,15 @@ export function InventoryPage() {
             )}
           </div>
 
-          <SearchField
-            aria-label="Buscar productos"
+          <SearchInput
+            ariaLabel="Buscar productos"
             className="inventory-search"
-            value={searchDraft}
+            placeholder="Buscar por nombre o SKU..."
             variant="primary"
-            onChange={setSearchDraft}
-            onSubmit={applySearch}
-            onClear={() => {
-              setSearchDraft('');
-              applySearch('');
-            }}
-          >
-            <SearchField.Group>
-              <SearchField.SearchIcon />
-              <SearchField.Input placeholder="Buscar por nombre o SKU..." />
-              <SearchField.ClearButton />
-            </SearchField.Group>
-          </SearchField>
+            value={searchDraft}
+            onValueChange={setSearchDraft}
+            onSearch={applySearch}
+          />
         </div>
 
         {canSelect && selectedCount > 0 && (
@@ -895,19 +886,10 @@ export function InventoryPage() {
                 </Table.Header>
                 <Table.Body
                   renderEmptyState={() => (
-                    <EmptyState className="inventory-empty">
-                      <span className="inventory-empty-icon" aria-hidden="true">
-                        <Boxes3 width={28} height={28} />
-                      </span>
-                      <Typography.Heading level={2}>
-                        {hasFilters ? 'Sin resultados' : 'No hay productos vinculados'}
-                      </Typography.Heading>
-                      <Typography.Paragraph color="muted">
-                        {hasFilters
-                          ? 'Ajusta la búsqueda o limpia los filtros para ver más resultados.'
-                          : 'El inventario utilizará los productos guardados en la base de datos.'}
-                      </Typography.Paragraph>
-                    </EmptyState>
+                    <TableEmptyState
+                      icon={<Boxes3 />}
+                      description={hasFilters ? 'Sin resultados' : 'No hay productos vinculados'}
+                    />
                   )}
                 >
                   {table.getRowModel().rows.map((row) => (

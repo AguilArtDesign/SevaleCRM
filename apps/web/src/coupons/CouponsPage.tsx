@@ -12,9 +12,7 @@ import {
   Label,
   ListBox,
   Modal,
-  SearchField,
   Separator,
-  Spinner,
   Switch,
   Table,
   TextField,
@@ -38,7 +36,9 @@ import { createCouponSchema } from '@sevale/validation';
 import { Chip } from '../components/Chip';
 import { Input } from '../components/Input';
 import { getPaginationItems, Pagination } from '../components/Pagination';
+import { SearchInput } from '../components/SearchInput';
 import { Select } from '../components/Select';
+import { TableEmptyState, TableLoadingState } from '../components/TableEmptyState';
 import { useCurrentUser } from '../users/useCurrentUser';
 import {
   couponsApi,
@@ -421,26 +421,16 @@ export function CouponsPage() {
       </div>
 
       <div className="coupons-toolbar">
-        <SearchField
-          aria-label="Buscar cupones"
+        <SearchInput
+          ariaLabel="Buscar cupones"
+          placeholder="Cupón o descripción"
           value={searchDraft}
-          onChange={setSearchDraft}
-          onSubmit={(value) => {
+          onValueChange={setSearchDraft}
+          onSearch={(value) => {
             setPage(1);
-            setSearch(value.trim());
+            setSearch(value);
           }}
-          onClear={() => {
-            setSearchDraft('');
-            setSearch('');
-            setPage(1);
-          }}
-        >
-          <SearchField.Group>
-            <SearchField.SearchIcon />
-            <SearchField.Input placeholder="Cupón o descripción" />
-            <SearchField.ClearButton />
-          </SearchField.Group>
-        </SearchField>
+        />
         <Select
           aria-label="Estado de sincronización"
           value={syncStatusFilter}
@@ -471,296 +461,293 @@ export function CouponsPage() {
       </div>
 
       <div className="coupons-table-shell">
-        {isLoading ? (
-          <div className="coupons-state" aria-live="polite">
-            <Spinner />
-            <span>Cargando cupones…</span>
-          </div>
-        ) : coupons.length === 0 ? (
-          <div className="coupons-state">
-            <Tag width={30} height={30} />
-            <strong>No encontramos cupones</strong>
-            <span>Crea el primero o cambia los filtros.</span>
-          </div>
-        ) : (
-          <Table>
-            <Table.ScrollContainer>
-              <Table.Content
-                aria-label="Cupones del CRM"
-                selectionMode={canDelete ? 'multiple' : 'none'}
-                selectedKeys={canDelete ? currentPageSelection : new Set()}
-                onSelectionChange={canDelete ? updatePageSelection : undefined}
+        <Table>
+          <Table.ScrollContainer>
+            <Table.Content
+              aria-label="Cupones del CRM"
+              selectionMode={canDelete ? 'multiple' : 'none'}
+              selectedKeys={canDelete ? currentPageSelection : new Set()}
+              onSelectionChange={canDelete ? updatePageSelection : undefined}
+            >
+              <Table.Header>
+                {canDelete && (
+                  <Table.Column id="selection" className="inventory-selection-column">
+                    <Checkbox
+                      slot="selection"
+                      aria-label="Seleccionar todos los cupones de esta página"
+                    >
+                      <Checkbox.Content>
+                        <Checkbox.Control>
+                          <Checkbox.Indicator />
+                        </Checkbox.Control>
+                      </Checkbox.Content>
+                    </Checkbox>
+                  </Table.Column>
+                )}
+                <Table.Column isRowHeader>Cupón</Table.Column>
+                <Table.Column>Descripción</Table.Column>
+                <Table.Column>Tipo</Table.Column>
+                <Table.Column>Valor</Table.Column>
+                <Table.Column>Uso / Límite</Table.Column>
+                <Table.Column>Caducidad</Table.Column>
+                <Table.Column>Sincronización</Table.Column>
+                {showsActions && (
+                  <Table.Column className="inventory-actions-column">Acciones</Table.Column>
+                )}
+              </Table.Header>
+              <Table.Body
+                renderEmptyState={() =>
+                  isLoading ? (
+                    <TableLoadingState label="Cargando cupones…" />
+                  ) : (
+                    <TableEmptyState icon={<Tag />} description="No encontramos cupones" />
+                  )
+                }
               >
-                <Table.Header>
-                  {canDelete && (
-                    <Table.Column id="selection" className="inventory-selection-column">
-                      <Checkbox
-                        slot="selection"
-                        aria-label="Seleccionar todos los cupones de esta página"
-                      >
-                        <Checkbox.Content>
-                          <Checkbox.Control>
-                            <Checkbox.Indicator />
-                          </Checkbox.Control>
-                        </Checkbox.Content>
-                      </Checkbox>
-                    </Table.Column>
-                  )}
-                  <Table.Column isRowHeader>Cupón</Table.Column>
-                  <Table.Column>Descripción</Table.Column>
-                  <Table.Column>Tipo</Table.Column>
-                  <Table.Column>Valor</Table.Column>
-                  <Table.Column>Uso / Límite</Table.Column>
-                  <Table.Column>Caducidad</Table.Column>
-                  <Table.Column>Sincronización</Table.Column>
-                  {showsActions && (
-                    <Table.Column className="inventory-actions-column">Acciones</Table.Column>
-                  )}
-                </Table.Header>
-                <Table.Body>
-                  {coupons.map((listedCoupon) => (
-                    <Table.Row key={listedCoupon.id} id={listedCoupon.id}>
-                      {canDelete && (
-                        <Table.Cell className="inventory-selection-cell">
-                          <Checkbox
-                            slot="selection"
-                            aria-label={`Seleccionar ${listedCoupon.coupon}`}
-                            variant="secondary"
-                          >
-                            <Checkbox.Content>
-                              <Checkbox.Control>
-                                <Checkbox.Indicator />
-                              </Checkbox.Control>
-                            </Checkbox.Content>
-                          </Checkbox>
-                        </Table.Cell>
-                      )}
-                      <Table.Cell
-                        onClick={(event) => event.stopPropagation()}
-                        onPointerDown={(event) => event.stopPropagation()}
-                      >
-                        <span className="coupon-code-cell">{listedCoupon.coupon}</span>
-                      </Table.Cell>
-                      <Table.Cell
-                        onClick={(event) => event.stopPropagation()}
-                        onPointerDown={(event) => event.stopPropagation()}
-                      >
-                        <span
-                          className="coupon-muted-cell coupon-description-cell"
-                          title={listedCoupon.description || undefined}
+                {coupons.map((listedCoupon) => (
+                  <Table.Row key={listedCoupon.id} id={listedCoupon.id}>
+                    {canDelete && (
+                      <Table.Cell className="inventory-selection-cell">
+                        <Checkbox
+                          slot="selection"
+                          aria-label={`Seleccionar ${listedCoupon.coupon}`}
+                          variant="secondary"
                         >
-                          {listedCoupon.description || 'Sin descripción'}
-                        </span>
+                          <Checkbox.Content>
+                            <Checkbox.Control>
+                              <Checkbox.Indicator />
+                            </Checkbox.Control>
+                          </Checkbox.Content>
+                        </Checkbox>
                       </Table.Cell>
+                    )}
+                    <Table.Cell
+                      onClick={(event) => event.stopPropagation()}
+                      onPointerDown={(event) => event.stopPropagation()}
+                    >
+                      <span className="coupon-code-cell">{listedCoupon.coupon}</span>
+                    </Table.Cell>
+                    <Table.Cell
+                      onClick={(event) => event.stopPropagation()}
+                      onPointerDown={(event) => event.stopPropagation()}
+                    >
+                      <span
+                        className="coupon-muted-cell coupon-description-cell"
+                        title={listedCoupon.description || undefined}
+                      >
+                        {listedCoupon.description || 'Sin descripción'}
+                      </span>
+                    </Table.Cell>
+                    <Table.Cell
+                      onClick={(event) => event.stopPropagation()}
+                      onPointerDown={(event) => event.stopPropagation()}
+                    >
+                      {typeTitle(listedCoupon.type)}
+                    </Table.Cell>
+                    <Table.Cell
+                      onClick={(event) => event.stopPropagation()}
+                      onPointerDown={(event) => event.stopPropagation()}
+                    >
+                      {listedCoupon.amount}%
+                    </Table.Cell>
+                    <Table.Cell
+                      onClick={(event) => event.stopPropagation()}
+                      onPointerDown={(event) => event.stopPropagation()}
+                    >
+                      <span className="coupon-muted-cell">
+                        {listedCoupon.usageCount} / {listedCoupon.usageLimit ?? '∞'}
+                      </span>
+                    </Table.Cell>
+                    <Table.Cell
+                      onClick={(event) => event.stopPropagation()}
+                      onPointerDown={(event) => event.stopPropagation()}
+                    >
+                      <span className="coupon-muted-cell">
+                        {dateOnly(listedCoupon.dateExpires)}
+                      </span>
+                    </Table.Cell>
+                    <Table.Cell
+                      onClick={(event) => event.stopPropagation()}
+                      onPointerDown={(event) => event.stopPropagation()}
+                    >
+                      <Chip color={syncStates[listedCoupon.syncStatus].color}>
+                        {syncStates[listedCoupon.syncStatus].label}
+                      </Chip>
+                    </Table.Cell>
+                    {showsActions && (
                       <Table.Cell
                         onClick={(event) => event.stopPropagation()}
                         onPointerDown={(event) => event.stopPropagation()}
                       >
-                        {typeTitle(listedCoupon.type)}
-                      </Table.Cell>
-                      <Table.Cell
-                        onClick={(event) => event.stopPropagation()}
-                        onPointerDown={(event) => event.stopPropagation()}
-                      >
-                        {listedCoupon.amount}%
-                      </Table.Cell>
-                      <Table.Cell
-                        onClick={(event) => event.stopPropagation()}
-                        onPointerDown={(event) => event.stopPropagation()}
-                      >
-                        <span className="coupon-muted-cell">
-                          {listedCoupon.usageCount} / {listedCoupon.usageLimit ?? '∞'}
-                        </span>
-                      </Table.Cell>
-                      <Table.Cell
-                        onClick={(event) => event.stopPropagation()}
-                        onPointerDown={(event) => event.stopPropagation()}
-                      >
-                        <span className="coupon-muted-cell">
-                          {dateOnly(listedCoupon.dateExpires)}
-                        </span>
-                      </Table.Cell>
-                      <Table.Cell
-                        onClick={(event) => event.stopPropagation()}
-                        onPointerDown={(event) => event.stopPropagation()}
-                      >
-                        <Chip color={syncStates[listedCoupon.syncStatus].color}>
-                          {syncStates[listedCoupon.syncStatus].label}
-                        </Chip>
-                      </Table.Cell>
-                      {showsActions && (
-                        <Table.Cell
-                          onClick={(event) => event.stopPropagation()}
-                          onPointerDown={(event) => event.stopPropagation()}
-                        >
-                          <div className="inventory-row-actions">
-                            <Dropdown>
-                              <Button
-                                className="inventory-actions-trigger"
-                                isIconOnly
-                                size="sm"
-                                variant="ghost"
+                        <div className="inventory-row-actions">
+                          <Dropdown>
+                            <Button
+                              className="inventory-actions-trigger"
+                              isIconOnly
+                              size="sm"
+                              variant="ghost"
+                              aria-label={`Acciones para el cupón ${listedCoupon.coupon}`}
+                            >
+                              <EllipsisVertical className="text-muted" width={17} height={17} />
+                            </Button>
+                            <Dropdown.Popover
+                              className="inventory-actions-popover"
+                              placement="bottom end"
+                            >
+                              <Dropdown.Menu
                                 aria-label={`Acciones para el cupón ${listedCoupon.coupon}`}
+                                onAction={(key) => {
+                                  if (String(key) === 'sync' && canSync) {
+                                    void synchronizeCoupon(listedCoupon);
+                                  }
+                                  if (String(key) === 'edit' && canUpdate) openEdit(listedCoupon);
+                                  if (String(key) === 'diagnostics' && isAdmin) {
+                                    setDiagnostics({
+                                      coupon: listedCoupon.coupon,
+                                      lastSyncAt: listedCoupon.lastSyncAt,
+                                      entries: storedEntries(listedCoupon),
+                                    });
+                                  }
+                                  if (String(key) === 'delete' && canDelete) {
+                                    setDeleteTarget(listedCoupon);
+                                  }
+                                }}
                               >
-                                <EllipsisVertical className="text-muted" width={17} height={17} />
-                              </Button>
-                              <Dropdown.Popover
-                                className="inventory-actions-popover"
-                                placement="bottom end"
-                              >
-                                <Dropdown.Menu
-                                  aria-label={`Acciones para el cupón ${listedCoupon.coupon}`}
-                                  onAction={(key) => {
-                                    if (String(key) === 'sync' && canSync) {
-                                      void synchronizeCoupon(listedCoupon);
-                                    }
-                                    if (String(key) === 'edit' && canUpdate) openEdit(listedCoupon);
-                                    if (String(key) === 'diagnostics' && isAdmin) {
-                                      setDiagnostics({
-                                        coupon: listedCoupon.coupon,
-                                        lastSyncAt: listedCoupon.lastSyncAt,
-                                        entries: storedEntries(listedCoupon),
-                                      });
-                                    }
-                                    if (String(key) === 'delete' && canDelete) {
-                                      setDeleteTarget(listedCoupon);
-                                    }
-                                  }}
-                                >
-                                  {(canSync ||
-                                    canUpdate ||
-                                    (isAdmin && hasStoredDiagnostics(listedCoupon))) && (
-                                    <Dropdown.Section>
-                                      {canSync && (
-                                        <Dropdown.Item id="sync" textValue="Sincronizar cupón">
-                                          <ArrowRotateRight
-                                            className="size-4 shrink-0 text-muted"
-                                            aria-hidden="true"
-                                          />
-                                          <Label>Sincronizar</Label>
-                                        </Dropdown.Item>
-                                      )}
-                                      {canUpdate && (
-                                        <Dropdown.Item id="edit" textValue="Editar cupón">
-                                          <Pencil
-                                            className="size-4 shrink-0 text-muted"
-                                            aria-hidden="true"
-                                          />
-                                          <Label>Editar</Label>
-                                        </Dropdown.Item>
-                                      )}
-                                      {isAdmin && hasStoredDiagnostics(listedCoupon) && (
-                                        <Dropdown.Item
-                                          id="diagnostics"
-                                          textValue="Ver diagnóstico de la sincronización"
-                                        >
-                                          <CircleInfo
-                                            className="size-4 shrink-0 text-muted"
-                                            aria-hidden="true"
-                                          />
-                                          <Label>Ver diagnóstico</Label>
-                                        </Dropdown.Item>
-                                      )}
-                                    </Dropdown.Section>
-                                  )}
-                                  {(canSync || canUpdate) && canDelete && <Separator />}
-                                  {canDelete && (
-                                    <Dropdown.Section>
-                                      <Dropdown.Item
-                                        id="delete"
-                                        textValue="Eliminar cupón"
-                                        variant="danger"
-                                      >
-                                        <TrashBin
-                                          className="size-4 shrink-0 text-danger"
+                                {(canSync ||
+                                  canUpdate ||
+                                  (isAdmin && hasStoredDiagnostics(listedCoupon))) && (
+                                  <Dropdown.Section>
+                                    {canSync && (
+                                      <Dropdown.Item id="sync" textValue="Sincronizar cupón">
+                                        <ArrowRotateRight
+                                          className="size-4 shrink-0 text-muted"
                                           aria-hidden="true"
                                         />
-                                        <Label>Eliminar</Label>
+                                        <Label>Sincronizar</Label>
                                       </Dropdown.Item>
-                                    </Dropdown.Section>
-                                  )}
-                                </Dropdown.Menu>
-                              </Dropdown.Popover>
-                            </Dropdown>
-                          </div>
-                        </Table.Cell>
-                      )}
-                    </Table.Row>
-                  ))}
-                </Table.Body>
-              </Table.Content>
-            </Table.ScrollContainer>
-          </Table>
-        )}
+                                    )}
+                                    {canUpdate && (
+                                      <Dropdown.Item id="edit" textValue="Editar cupón">
+                                        <Pencil
+                                          className="size-4 shrink-0 text-muted"
+                                          aria-hidden="true"
+                                        />
+                                        <Label>Editar</Label>
+                                      </Dropdown.Item>
+                                    )}
+                                    {isAdmin && hasStoredDiagnostics(listedCoupon) && (
+                                      <Dropdown.Item
+                                        id="diagnostics"
+                                        textValue="Ver diagnóstico de la sincronización"
+                                      >
+                                        <CircleInfo
+                                          className="size-4 shrink-0 text-muted"
+                                          aria-hidden="true"
+                                        />
+                                        <Label>Ver diagnóstico</Label>
+                                      </Dropdown.Item>
+                                    )}
+                                  </Dropdown.Section>
+                                )}
+                                {(canSync || canUpdate) && canDelete && <Separator />}
+                                {canDelete && (
+                                  <Dropdown.Section>
+                                    <Dropdown.Item
+                                      id="delete"
+                                      textValue="Eliminar cupón"
+                                      variant="danger"
+                                    >
+                                      <TrashBin
+                                        className="size-4 shrink-0 text-danger"
+                                        aria-hidden="true"
+                                      />
+                                      <Label>Eliminar</Label>
+                                    </Dropdown.Item>
+                                  </Dropdown.Section>
+                                )}
+                              </Dropdown.Menu>
+                            </Dropdown.Popover>
+                          </Dropdown>
+                        </div>
+                      </Table.Cell>
+                    )}
+                  </Table.Row>
+                ))}
+              </Table.Body>
+            </Table.Content>
+          </Table.ScrollContainer>
+        </Table>
 
-        <Pagination aria-label="Paginación de cupones">
-          <Pagination.Summary>
-            <span className="customers-page-size-control">
-              Filas por página
-              <Select
-                className="customers-page-size"
-                value={String(pageSize)}
-                aria-label="Filas por página"
-                onChange={(selected) => {
-                  setPageSize(Number(selected));
-                  setPage(1);
-                }}
-              >
-                <Select.Trigger>
-                  <Select.Value />
-                  <Select.Indicator />
-                </Select.Trigger>
-                <Select.Popover>
-                  <ListBox>
-                    {[10, 20, 50, 100].map((size) => (
-                      <ListBox.Item key={size} id={String(size)}>
-                        {size}
-                        <ListBox.ItemIndicator />
-                      </ListBox.Item>
-                    ))}
-                  </ListBox>
-                </Select.Popover>
-              </Select>
-            </span>
-          </Pagination.Summary>
-          <Pagination.Content>
-            <Pagination.Item>
-              <Pagination.Previous
-                isDisabled={page <= 1 || isLoading}
-                onPress={() => setPage((value) => Math.max(1, value - 1))}
-              >
-                <Pagination.PreviousIcon />
-                Anterior
-              </Pagination.Previous>
-            </Pagination.Item>
-            {getPaginationItems(page, totalPages).map((item, index) =>
-              item === 'ellipsis' ? (
-                <Pagination.Item key={`ellipsis-${index}`}>
-                  <Pagination.Ellipsis />
-                </Pagination.Item>
-              ) : (
-                <Pagination.Item key={item}>
-                  <Pagination.Link
-                    isActive={item === page}
-                    isDisabled={isLoading}
-                    onPress={() => setPage(item)}
-                  >
-                    {item}
-                  </Pagination.Link>
-                </Pagination.Item>
-              ),
-            )}
-            <Pagination.Item>
-              <Pagination.Next
-                isDisabled={page >= totalPages || isLoading}
-                onPress={() => setPage((value) => Math.min(totalPages, value + 1))}
-              >
-                Siguiente
-                <Pagination.NextIcon />
-              </Pagination.Next>
-            </Pagination.Item>
-          </Pagination.Content>
-        </Pagination>
+        {coupons.length > 0 && (
+          <Pagination aria-label="Paginación de cupones">
+            <Pagination.Summary>
+              <span className="customers-page-size-control">
+                Filas por página
+                <Select
+                  className="customers-page-size"
+                  value={String(pageSize)}
+                  aria-label="Filas por página"
+                  onChange={(selected) => {
+                    setPageSize(Number(selected));
+                    setPage(1);
+                  }}
+                >
+                  <Select.Trigger>
+                    <Select.Value />
+                    <Select.Indicator />
+                  </Select.Trigger>
+                  <Select.Popover>
+                    <ListBox>
+                      {[10, 20, 50, 100].map((size) => (
+                        <ListBox.Item key={size} id={String(size)}>
+                          {size}
+                          <ListBox.ItemIndicator />
+                        </ListBox.Item>
+                      ))}
+                    </ListBox>
+                  </Select.Popover>
+                </Select>
+              </span>
+            </Pagination.Summary>
+            <Pagination.Content>
+              <Pagination.Item>
+                <Pagination.Previous
+                  isDisabled={page <= 1 || isLoading}
+                  onPress={() => setPage((value) => Math.max(1, value - 1))}
+                >
+                  <Pagination.PreviousIcon />
+                  Anterior
+                </Pagination.Previous>
+              </Pagination.Item>
+              {getPaginationItems(page, totalPages).map((item, index) =>
+                item === 'ellipsis' ? (
+                  <Pagination.Item key={`ellipsis-${index}`}>
+                    <Pagination.Ellipsis />
+                  </Pagination.Item>
+                ) : (
+                  <Pagination.Item key={item}>
+                    <Pagination.Link
+                      isActive={item === page}
+                      isDisabled={isLoading}
+                      onPress={() => setPage(item)}
+                    >
+                      {item}
+                    </Pagination.Link>
+                  </Pagination.Item>
+                ),
+              )}
+              <Pagination.Item>
+                <Pagination.Next
+                  isDisabled={page >= totalPages || isLoading}
+                  onPress={() => setPage((value) => Math.min(totalPages, value + 1))}
+                >
+                  Siguiente
+                  <Pagination.NextIcon />
+                </Pagination.Next>
+              </Pagination.Item>
+            </Pagination.Content>
+          </Pagination>
+        )}
       </div>
 
       <Modal isOpen={Boolean(formMode)} onOpenChange={(open) => !open && closeForm()}>

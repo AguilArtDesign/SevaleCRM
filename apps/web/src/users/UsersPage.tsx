@@ -11,9 +11,7 @@ import {
   Modal,
   Radio,
   RadioGroup,
-  SearchField,
   Separator,
-  Spinner,
   Switch,
   Table,
   TextField,
@@ -25,7 +23,9 @@ import { createUserSchema, updateUserSchema } from '@sevale/validation';
 import { Chip } from '../components/Chip';
 import { Input } from '../components/Input';
 import { getPaginationItems, Pagination } from '../components/Pagination';
+import { SearchInput } from '../components/SearchInput';
 import { Select } from '../components/Select';
+import { TableEmptyState, TableLoadingState } from '../components/TableEmptyState';
 import { usersApi, type UserRecord, type UserRole } from './api';
 import { userAvatarGradient, userAvatarSeed, userInitials } from './presentation';
 import { useCurrentUser } from './useCurrentUser';
@@ -308,137 +308,122 @@ export function UsersPage() {
           )}
         </div>
         <div className="users-search">
-          <SearchField
-            aria-label="Buscar usuarios"
+          <SearchInput
+            ariaLabel="Buscar usuarios"
+            placeholder="Buscar nombre o correo…"
             value={searchDraft}
-            onChange={setSearchDraft}
-            onSubmit={applySearch}
-            onClear={() => {
-              setSearchDraft('');
-              applySearch('');
-            }}
-          >
-            <SearchField.Group>
-              <SearchField.SearchIcon />
-              <SearchField.Input placeholder="Buscar nombre o correo…" />
-              <SearchField.ClearButton />
-            </SearchField.Group>
-          </SearchField>
+            onValueChange={setSearchDraft}
+            onSearch={applySearch}
+          />
         </div>
       </div>
 
-      {isLoading ? (
-        <div className="users-state" aria-live="polite">
-          <Spinner />
-          <span>Cargando usuarios…</span>
-        </div>
-      ) : users.length === 0 ? (
-        <div className="users-state">
-          <Persons width={30} height={30} />
-          <strong>No encontramos usuarios</strong>
-          <span>Prueba con otro nombre o correo.</span>
-        </div>
-      ) : (
-        <Table className="inventory-products-table users-table">
-          <Table.ScrollContainer>
-            <Table.Content aria-label="Usuarios del CRM">
-              <Table.Header>
-                <Table.Column isRowHeader>Usuario</Table.Column>
-                <Table.Column>Seller ID</Table.Column>
-                <Table.Column>Punto de venta</Table.Column>
-                <Table.Column>Rol</Table.Column>
-                <Table.Column>Estado</Table.Column>
-                <Table.Column>Último acceso</Table.Column>
-                <Table.Column className="inventory-actions-column">Acciones</Table.Column>
-              </Table.Header>
-              <Table.Body>
-                {users.map((listedUser) => (
-                  <Table.Row key={listedUser.id} id={listedUser.id}>
-                    <Table.Cell>
-                      <div className="user-identity">
-                        <Avatar size="sm" aria-hidden="true">
-                          <Avatar.Fallback
-                            className="user-avatar-fallback"
-                            style={userAvatarGradient(userAvatarSeed(listedUser))}
-                          >
-                            {userInitials(listedUser.name)}
-                          </Avatar.Fallback>
-                        </Avatar>
-                        <div>
-                          <strong>{listedUser.name}</strong>
-                          <span>{listedUser.email}</span>
-                        </div>
+      <Table className="inventory-products-table users-table">
+        <Table.ScrollContainer>
+          <Table.Content aria-label="Usuarios del CRM">
+            <Table.Header>
+              <Table.Column isRowHeader>Usuario</Table.Column>
+              <Table.Column>Seller ID</Table.Column>
+              <Table.Column>Punto de venta</Table.Column>
+              <Table.Column>Rol</Table.Column>
+              <Table.Column>Estado</Table.Column>
+              <Table.Column>Último acceso</Table.Column>
+              <Table.Column className="inventory-actions-column">Acciones</Table.Column>
+            </Table.Header>
+            <Table.Body
+              renderEmptyState={() =>
+                isLoading ? (
+                  <TableLoadingState label="Cargando usuarios…" />
+                ) : (
+                  <TableEmptyState icon={<Persons />} description="No encontramos usuarios" />
+                )
+              }
+            >
+              {users.map((listedUser) => (
+                <Table.Row key={listedUser.id} id={listedUser.id}>
+                  <Table.Cell>
+                    <div className="user-identity">
+                      <Avatar size="sm" aria-hidden="true">
+                        <Avatar.Fallback
+                          className="user-avatar-fallback"
+                          style={userAvatarGradient(userAvatarSeed(listedUser))}
+                        >
+                          {userInitials(listedUser.name)}
+                        </Avatar.Fallback>
+                      </Avatar>
+                      <div>
+                        <strong>{listedUser.name}</strong>
+                        <span>{listedUser.email}</span>
                       </div>
-                    </Table.Cell>
-                    <Table.Cell>{listedUser.sellerId ?? emptyValue}</Table.Cell>
-                    <Table.Cell>{listedUser.pcoLocationCode ?? emptyValue}</Table.Cell>
-                    <Table.Cell>{roleLabels[listedUser.role]}</Table.Cell>
-                    <Table.Cell>
-                      <Chip color={listedUser.active ? 'success' : 'default'}>
-                        {listedUser.active ? 'Activo' : 'Inactivo'}
-                      </Chip>
-                    </Table.Cell>
-                    <Table.Cell>{formatDate(listedUser.lastLoginAt)}</Table.Cell>
-                    <Table.Cell>
-                      <div className="inventory-row-actions">
-                        <Dropdown>
-                          <Button
-                            className="inventory-actions-trigger"
-                            isIconOnly
-                            size="sm"
-                            variant="ghost"
+                    </div>
+                  </Table.Cell>
+                  <Table.Cell>{listedUser.sellerId ?? emptyValue}</Table.Cell>
+                  <Table.Cell>{listedUser.pcoLocationCode ?? emptyValue}</Table.Cell>
+                  <Table.Cell>{roleLabels[listedUser.role]}</Table.Cell>
+                  <Table.Cell>
+                    <Chip color={listedUser.active ? 'success' : 'default'}>
+                      {listedUser.active ? 'Activo' : 'Inactivo'}
+                    </Chip>
+                  </Table.Cell>
+                  <Table.Cell>{formatDate(listedUser.lastLoginAt)}</Table.Cell>
+                  <Table.Cell>
+                    <div className="inventory-row-actions">
+                      <Dropdown>
+                        <Button
+                          className="inventory-actions-trigger"
+                          isIconOnly
+                          size="sm"
+                          variant="ghost"
+                          aria-label={`Acciones para ${listedUser.name}`}
+                        >
+                          <EllipsisVertical className="text-muted" width={17} height={17} />
+                        </Button>
+                        <Dropdown.Popover
+                          className="inventory-actions-popover"
+                          placement="bottom end"
+                        >
+                          <Dropdown.Menu
                             aria-label={`Acciones para ${listedUser.name}`}
+                            onAction={(key) => {
+                              if (String(key) === 'edit') openEdit(listedUser);
+                              if (String(key) === 'delete') setDeleteTarget(listedUser);
+                            }}
                           >
-                            <EllipsisVertical className="text-muted" width={17} height={17} />
-                          </Button>
-                          <Dropdown.Popover
-                            className="inventory-actions-popover"
-                            placement="bottom end"
-                          >
-                            <Dropdown.Menu
-                              aria-label={`Acciones para ${listedUser.name}`}
-                              onAction={(key) => {
-                                if (String(key) === 'edit') openEdit(listedUser);
-                                if (String(key) === 'delete') setDeleteTarget(listedUser);
-                              }}
-                            >
-                              <Dropdown.Section>
-                                <Dropdown.Item id="edit" textValue="Editar usuario">
-                                  <Pencil
-                                    className="size-4 shrink-0 text-muted"
-                                    aria-hidden="true"
-                                  />
-                                  <Label>Editar</Label>
-                                </Dropdown.Item>
-                              </Dropdown.Section>
-                              {listedUser.id !== currentUser?.id && (
-                                <>
-                                  <Separator />
-                                  <Dropdown.Section>
-                                    <Dropdown.Item
-                                      id="delete"
-                                      textValue="Eliminar usuario"
-                                      variant="danger"
-                                    >
-                                      <TrashBin
-                                        className="size-4 shrink-0 text-danger"
-                                        aria-hidden="true"
-                                      />
-                                      <Label>Eliminar</Label>
-                                    </Dropdown.Item>
-                                  </Dropdown.Section>
-                                </>
-                              )}
-                            </Dropdown.Menu>
-                          </Dropdown.Popover>
-                        </Dropdown>
-                      </div>
-                    </Table.Cell>
-                  </Table.Row>
-                ))}
-              </Table.Body>
-            </Table.Content>
-          </Table.ScrollContainer>
+                            <Dropdown.Section>
+                              <Dropdown.Item id="edit" textValue="Editar usuario">
+                                <Pencil className="size-4 shrink-0 text-muted" aria-hidden="true" />
+                                <Label>Editar</Label>
+                              </Dropdown.Item>
+                            </Dropdown.Section>
+                            {listedUser.id !== currentUser?.id && (
+                              <>
+                                <Separator />
+                                <Dropdown.Section>
+                                  <Dropdown.Item
+                                    id="delete"
+                                    textValue="Eliminar usuario"
+                                    variant="danger"
+                                  >
+                                    <TrashBin
+                                      className="size-4 shrink-0 text-danger"
+                                      aria-hidden="true"
+                                    />
+                                    <Label>Eliminar</Label>
+                                  </Dropdown.Item>
+                                </Dropdown.Section>
+                              </>
+                            )}
+                          </Dropdown.Menu>
+                        </Dropdown.Popover>
+                      </Dropdown>
+                    </div>
+                  </Table.Cell>
+                </Table.Row>
+              ))}
+            </Table.Body>
+          </Table.Content>
+        </Table.ScrollContainer>
+        {users.length > 0 && (
           <Table.Footer>
             <Pagination aria-label="Paginación de usuarios">
               <Pagination.Summary>
@@ -509,8 +494,8 @@ export function UsersPage() {
               </Pagination.Content>
             </Pagination>
           </Table.Footer>
-        </Table>
-      )}
+        )}
+      </Table>
 
       <Modal
         isOpen={formMode !== null}

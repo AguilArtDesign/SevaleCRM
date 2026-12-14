@@ -10,6 +10,8 @@ export default tseslint.config(
       '**/coverage/**',
       '**/node_modules/**',
       '.tmp/**',
+      // Skills de agentes instaladas en el repo: no son código de la aplicación.
+      '.claude/**',
       'Instruccion no subir a GIT/**',
     ],
   },

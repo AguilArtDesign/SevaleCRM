@@ -7,11 +7,9 @@ import {
   Button,
   Checkbox,
   Dropdown,
-  EmptyState,
   Label,
   ListBox,
   Modal,
-  SearchField,
   Separator,
   Spinner,
   Table,
@@ -38,7 +36,9 @@ import { hasPermission } from '@sevale/permissions';
 import type { CreateOrderOperationInput } from '@sevale/validation';
 import { Chip } from '../components/Chip';
 import { getPaginationItems, Pagination } from '../components/Pagination';
+import { SearchInput } from '../components/SearchInput';
 import { Select } from '../components/Select';
+import { TableEmptyState, TableLoadingState } from '../components/TableEmptyState';
 import type { ProductStore } from '../inventory/api';
 import { useCurrentUser } from '../users/useCurrentUser';
 import { OrderForm } from './OrderForm';
@@ -619,25 +619,14 @@ export function OrdersPage() {
             </Button>
           )}
         </div>
-        <SearchField
+        <SearchInput
+          ariaLabel="Buscar pedidos"
           className="orders-search"
+          placeholder="Orden, cliente, documento, SKU…"
           value={searchDraft}
-          onChange={setSearchDraft}
-          onSubmit={(value) =>
-            setFilters((current) => ({ ...current, search: value.trim(), page: 1 }))
-          }
-          onClear={() => {
-            setSearchDraft('');
-            setFilters((current) => ({ ...current, search: '', page: 1 }));
-          }}
-          aria-label="Buscar pedidos"
-        >
-          <SearchField.Group>
-            <SearchField.SearchIcon />
-            <SearchField.Input placeholder="Orden, cliente, documento, SKU…" />
-            <SearchField.ClearButton />
-          </SearchField.Group>
-        </SearchField>
+          onValueChange={setSearchDraft}
+          onSearch={(value) => setFilters((current) => ({ ...current, search: value, page: 1 }))}
+        />
       </div>
 
       {ordersQuery.isError ? (
@@ -685,16 +674,9 @@ export function OrdersPage() {
               <Table.Body
                 renderEmptyState={() =>
                   ordersQuery.isPending ? (
-                    <div className="orders-empty">
-                      <Spinner />
-                      <span>Cargando pedidos…</span>
-                    </div>
+                    <TableLoadingState label="Cargando pedidos…" />
                   ) : (
-                    <EmptyState className="orders-empty">
-                      <ShoppingCart width={28} height={28} />
-                      <strong>No encontramos pedidos</strong>
-                      <span>Crea una operación o cambia los filtros.</span>
-                    </EmptyState>
+                    <TableEmptyState icon={<ShoppingCart />} description="No encontramos pedidos" />
                   )
                 }
               >

@@ -1,6 +1,7 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { Button, EmptyState, Spinner, Table } from '@heroui/react';
+import { Button, Spinner, Table } from '@heroui/react';
 import { Eye, ShoppingCart } from '@gravity-ui/icons';
+import { TableEmptyState, TableLoadingState } from '../components/TableEmptyState';
 import { ordersApi, type CustomerOrderRecord, type CustomerOrdersResponse } from '../orders/api';
 import {
   formattedDate,
@@ -97,16 +98,9 @@ export function CustomerOrders({
             <Table.Body
               renderEmptyState={() =>
                 ordersQuery.isPending ? (
-                  <div className="customer-orders-state">
-                    <Spinner size="sm" />
-                    <span>Cargando pedidos…</span>
-                  </div>
+                  <TableLoadingState label="Cargando pedidos…" />
                 ) : (
-                  <EmptyState className="customer-orders-state">
-                    <ShoppingCart width={26} height={26} />
-                    <strong>Sin pedidos</strong>
-                    <span>Este cliente todavía no tiene pedidos.</span>
-                  </EmptyState>
+                  <TableEmptyState icon={<ShoppingCart />} description="Sin pedidos" />
                 )
               }
             >

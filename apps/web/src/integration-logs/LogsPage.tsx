@@ -6,7 +6,6 @@ import {
   Button,
   ListBox,
   Modal,
-  SearchField,
   Spinner,
   Table,
   Typography,
@@ -16,7 +15,9 @@ import { ArrowRotateRight, CircleInfo, TrashBin } from '@gravity-ui/icons';
 import { hasPermission } from '@sevale/permissions';
 import { Chip } from '../components/Chip';
 import { getPaginationItems, Pagination } from '../components/Pagination';
+import { SearchInput } from '../components/SearchInput';
 import { Select } from '../components/Select';
+import { TableEmptyState, TableLoadingState } from '../components/TableEmptyState';
 import { useCurrentUser } from '../users/useCurrentUser';
 import { logsApi, type LogDetailRecord, type LogOutcome } from './api';
 
@@ -124,26 +125,16 @@ export function LogsPage() {
       </div>
 
       <div className="logs-toolbar">
-        <SearchField
-          aria-label="Buscar en los logs"
+        <SearchInput
+          ariaLabel="Buscar en los logs"
+          placeholder="Código, mensaje o ruta"
           value={searchDraft}
-          onChange={setSearchDraft}
-          onSubmit={(value) => {
+          onValueChange={setSearchDraft}
+          onSearch={(value) => {
             setPage(1);
-            setSearch(value.trim());
+            setSearch(value);
           }}
-          onClear={() => {
-            setSearchDraft('');
-            setSearch('');
-            setPage(1);
-          }}
-        >
-          <SearchField.Group>
-            <SearchField.SearchIcon />
-            <SearchField.Input placeholder="Código, mensaje o ruta" />
-            <SearchField.ClearButton />
-          </SearchField.Group>
-        </SearchField>
+        />
         <Select
           aria-label="Integración"
           value={integration}
@@ -203,141 +194,138 @@ export function LogsPage() {
       </div>
 
       <div className="logs-table-shell">
-        {logsQuery.isPending ? (
-          <div className="logs-state">
-            <Spinner />
-            <span>Cargando registros…</span>
-          </div>
-        ) : logsQuery.isError ? (
-          <div className="logs-state">
-            <Alert status="danger">
-              <Alert.Content>
-                <Alert.Description>{logsQuery.error.message}</Alert.Description>
-              </Alert.Content>
-            </Alert>
-          </div>
-        ) : logs.length === 0 ? (
-          <div className="logs-state">
-            <CircleInfo width={30} height={30} />
-            <strong>Sin registros</strong>
-            <span>Aquí aparecerá cada llamada a Siigo, WooCommerce y la TRM.</span>
-          </div>
-        ) : (
-          <Table>
-            <Table.ScrollContainer>
-              <Table.Content aria-label="Logs de integración">
-                <Table.Header>
-                  <Table.Column isRowHeader>Fecha</Table.Column>
-                  <Table.Column>Integración</Table.Column>
-                  <Table.Column>Llamada</Table.Column>
-                  <Table.Column>Resultado</Table.Column>
-                  <Table.Column>Código</Table.Column>
-                  <Table.Column>Mensaje</Table.Column>
-                  <Table.Column>Duración</Table.Column>
-                </Table.Header>
-                <Table.Body>
-                  {logs.map((log) => (
-                    <Table.Row key={log.id} id={log.id} onAction={() => setDetailId(log.id)}>
-                      <Table.Cell>{formattedDate(log.createdAt)}</Table.Cell>
-                      <Table.Cell>
-                        <span className="logs-integration-cell">
-                          {integrationLabel(log.integration)}
-                        </span>
-                      </Table.Cell>
-                      <Table.Cell>
-                        <span className="logs-call-cell">
-                          <strong>{log.method ?? '—'}</strong>
-                          <span title={log.url ?? undefined}>{log.operation}</span>
-                        </span>
-                      </Table.Cell>
-                      <Table.Cell>
-                        <LogOutcomeChip outcome={log.outcome} statusCode={log.statusCode} />
-                      </Table.Cell>
-                      <Table.Cell>
-                        <span className="logs-code-cell">{log.code ?? '—'}</span>
-                      </Table.Cell>
-                      <Table.Cell>
-                        <span className="logs-message-cell" title={log.message ?? undefined}>
-                          {log.message ?? '—'}
-                        </span>
-                      </Table.Cell>
-                      <Table.Cell>{durationLabel(log.durationMs)}</Table.Cell>
-                    </Table.Row>
-                  ))}
-                </Table.Body>
-              </Table.Content>
-            </Table.ScrollContainer>
-          </Table>
-        )}
+        <Table>
+          <Table.ScrollContainer>
+            <Table.Content aria-label="Logs de integración">
+              <Table.Header>
+                <Table.Column isRowHeader>Fecha</Table.Column>
+                <Table.Column>Integración</Table.Column>
+                <Table.Column>Llamada</Table.Column>
+                <Table.Column>Resultado</Table.Column>
+                <Table.Column>Código</Table.Column>
+                <Table.Column>Mensaje</Table.Column>
+                <Table.Column>Duración</Table.Column>
+              </Table.Header>
+              <Table.Body
+                renderEmptyState={() =>
+                  logsQuery.isPending ? (
+                    <TableLoadingState label="Cargando registros…" />
+                  ) : logsQuery.isError ? (
+                    <div className="table-state p-6">
+                      <Alert status="danger">
+                        <Alert.Content>
+                          <Alert.Description>{logsQuery.error.message}</Alert.Description>
+                        </Alert.Content>
+                      </Alert>
+                    </div>
+                  ) : (
+                    <TableEmptyState icon={<CircleInfo />} description="Sin registros" />
+                  )
+                }
+              >
+                {logs.map((log) => (
+                  <Table.Row key={log.id} id={log.id} onAction={() => setDetailId(log.id)}>
+                    <Table.Cell>{formattedDate(log.createdAt)}</Table.Cell>
+                    <Table.Cell>
+                      <span className="logs-integration-cell">
+                        {integrationLabel(log.integration)}
+                      </span>
+                    </Table.Cell>
+                    <Table.Cell>
+                      <span className="logs-call-cell">
+                        <strong>{log.method ?? '—'}</strong>
+                        <span title={log.url ?? undefined}>{log.operation}</span>
+                      </span>
+                    </Table.Cell>
+                    <Table.Cell>
+                      <LogOutcomeChip outcome={log.outcome} statusCode={log.statusCode} />
+                    </Table.Cell>
+                    <Table.Cell>
+                      <span className="logs-code-cell">{log.code ?? '—'}</span>
+                    </Table.Cell>
+                    <Table.Cell>
+                      <span className="logs-message-cell" title={log.message ?? undefined}>
+                        {log.message ?? '—'}
+                      </span>
+                    </Table.Cell>
+                    <Table.Cell>{durationLabel(log.durationMs)}</Table.Cell>
+                  </Table.Row>
+                ))}
+              </Table.Body>
+            </Table.Content>
+          </Table.ScrollContainer>
+        </Table>
 
-        <Pagination aria-label="Paginación de logs">
-          <Pagination.Summary>
-            <span className="customers-page-size-control">
-              Filas por página
-              <Select
-                className="customers-page-size"
-                value={String(pageSize)}
-                aria-label="Filas por página"
-                onChange={(selected) => {
-                  setPageSize(Number(selected));
-                  setPage(1);
-                }}
-              >
-                <Select.Trigger>
-                  <Select.Value />
-                  <Select.Indicator />
-                </Select.Trigger>
-                <Select.Popover>
-                  <ListBox>
-                    {[20, 50, 100].map((size) => (
-                      <ListBox.Item key={size} id={String(size)}>
-                        {size}
-                        <ListBox.ItemIndicator />
-                      </ListBox.Item>
-                    ))}
-                  </ListBox>
-                </Select.Popover>
-              </Select>
-            </span>
-          </Pagination.Summary>
-          <Pagination.Content>
-            <Pagination.Item>
-              <Pagination.Previous
-                isDisabled={page <= 1 || logsQuery.isFetching}
-                onPress={() => setPage((value) => Math.max(1, value - 1))}
-              >
-                <Pagination.PreviousIcon />
-                Anterior
-              </Pagination.Previous>
-            </Pagination.Item>
-            {getPaginationItems(page, totalPages).map((item, index) =>
-              item === 'ellipsis' ? (
-                <Pagination.Item key={`ellipsis-${index}`}>
-                  <Pagination.Ellipsis />
-                </Pagination.Item>
-              ) : (
-                <Pagination.Item key={item}>
-                  <Pagination.Link
-                    isActive={item === page}
-                    isDisabled={logsQuery.isFetching}
-                    onPress={() => setPage(item)}
-                  >
-                    {item}
-                  </Pagination.Link>
-                </Pagination.Item>
-              ),
-            )}
-            <Pagination.Item>
-              <Pagination.Next
-                isDisabled={page >= totalPages || logsQuery.isFetching}
-                onPress={() => setPage((value) => Math.min(totalPages, value + 1))}
-              >
-                Siguiente
-                <Pagination.NextIcon />
-              </Pagination.Next>
-            </Pagination.Item>
-          </Pagination.Content>
-        </Pagination>
+        {logs.length > 0 && (
+          <Pagination aria-label="Paginación de logs">
+            <Pagination.Summary>
+              <span className="customers-page-size-control">
+                Filas por página
+                <Select
+                  className="customers-page-size"
+                  value={String(pageSize)}
+                  aria-label="Filas por página"
+                  onChange={(selected) => {
+                    setPageSize(Number(selected));
+                    setPage(1);
+                  }}
+                >
+                  <Select.Trigger>
+                    <Select.Value />
+                    <Select.Indicator />
+                  </Select.Trigger>
+                  <Select.Popover>
+                    <ListBox>
+                      {[20, 50, 100].map((size) => (
+                        <ListBox.Item key={size} id={String(size)}>
+                          {size}
+                          <ListBox.ItemIndicator />
+                        </ListBox.Item>
+                      ))}
+                    </ListBox>
+                  </Select.Popover>
+                </Select>
+              </span>
+            </Pagination.Summary>
+            <Pagination.Content>
+              <Pagination.Item>
+                <Pagination.Previous
+                  isDisabled={page <= 1 || logsQuery.isFetching}
+                  onPress={() => setPage((value) => Math.max(1, value - 1))}
+                >
+                  <Pagination.PreviousIcon />
+                  Anterior
+                </Pagination.Previous>
+              </Pagination.Item>
+              {getPaginationItems(page, totalPages).map((item, index) =>
+                item === 'ellipsis' ? (
+                  <Pagination.Item key={`ellipsis-${index}`}>
+                    <Pagination.Ellipsis />
+                  </Pagination.Item>
+                ) : (
+                  <Pagination.Item key={item}>
+                    <Pagination.Link
+                      isActive={item === page}
+                      isDisabled={logsQuery.isFetching}
+                      onPress={() => setPage(item)}
+                    >
+                      {item}
+                    </Pagination.Link>
+                  </Pagination.Item>
+                ),
+              )}
+              <Pagination.Item>
+                <Pagination.Next
+                  isDisabled={page >= totalPages || logsQuery.isFetching}
+                  onPress={() => setPage((value) => Math.min(totalPages, value + 1))}
+                >
+                  Siguiente
+                  <Pagination.NextIcon />
+                </Pagination.Next>
+              </Pagination.Item>
+            </Pagination.Content>
+          </Pagination>
+        )}
       </div>
 
       <Modal isOpen={detailId !== null} onOpenChange={(open) => !open && setDetailId(null)}>

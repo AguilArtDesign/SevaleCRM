@@ -1,5 +1,7 @@
-import { Alert, Spinner, Table } from '@heroui/react';
+import { Alert, Table } from '@heroui/react';
+import { Persons } from '@gravity-ui/icons';
 import { Chip } from '../components/Chip';
+import { TableEmptyState, TableLoadingState } from '../components/TableEmptyState';
 import { prospectStatusMeta } from '../prospects/presentation';
 import type { AgreementCustomerRecord } from './api';
 import { messageFrom } from './presentation';
@@ -22,12 +24,7 @@ export function AgreementCustomers({
   error: unknown;
 }) {
   if (isPending) {
-    return (
-      <div className="customers-empty">
-        <Spinner />
-        <span>Cargando clientes del convenio…</span>
-      </div>
-    );
+    return <TableLoadingState label="Cargando clientes del convenio…" />;
   }
 
   if (isError) {
@@ -53,9 +50,7 @@ export function AgreementCustomers({
           </Table.Header>
           <Table.Body
             renderEmptyState={() => (
-              <div className="agreement-empty">
-                Todavía no hay clientes ni prospectos vinculados a este convenio.
-              </div>
+              <TableEmptyState icon={<Persons />} description="Sin clientes ni prospectos" />
             )}
           >
             {customers.map((row) => {

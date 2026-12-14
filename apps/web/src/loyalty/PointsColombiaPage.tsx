@@ -10,7 +10,6 @@ import {
   DateRangePicker,
   Description,
   Dropdown,
-  EmptyState,
   InputOTP,
   Label,
   ListBox,
@@ -51,7 +50,9 @@ import { hasGlobalScope, hasPermission } from '@sevale/permissions';
 import { Chip } from '../components/Chip';
 import { Input } from '../components/Input';
 import { getPaginationItems, Pagination } from '../components/Pagination';
+import { SearchInput } from '../components/SearchInput';
 import { Select } from '../components/Select';
+import { TableEmptyState, TableLoadingState } from '../components/TableEmptyState';
 import { formattedMoney, formattedMoneyWithCode } from '../orders/presentation';
 import { useCurrentUser } from '../users/useCurrentUser';
 import { PointsColombiaLogo } from './PointsColombiaLogo';
@@ -125,6 +126,7 @@ export function PointsColombiaPage() {
   // a que cargue el usuario evita que la cabecera y las celdas cuenten columnas distintas.
   const showsOwnerColumn = !userLoading && hasGlobalAccess;
   const [status, setStatus] = useState<PointsStatusFilter>('all');
+  const [searchDraft, setSearchDraft] = useState('');
   const [search, setSearch] = useState('');
   const [dateRange, setDateRange] = useState<DateRangeValue | null>(null);
   const [ownerId, setOwnerId] = useState('all');
@@ -369,20 +371,16 @@ export function PointsColombiaPage() {
           )}
         </div>
         <div className="customers-search">
-          <SearchField
-            value={search}
-            aria-label="Buscar factura o documento"
-            onChange={(value) => {
+          <SearchInput
+            ariaLabel="Buscar factura o documento"
+            placeholder="Factura o documento"
+            value={searchDraft}
+            onValueChange={setSearchDraft}
+            onSearch={(value) => {
               setSearch(value);
               setPage(1);
             }}
-          >
-            <SearchField.Group>
-              <SearchField.SearchIcon />
-              <SearchField.Input placeholder="Factura o documento" />
-              <SearchField.ClearButton />
-            </SearchField.Group>
-          </SearchField>
+          />
         </div>
       </div>
 
@@ -420,16 +418,9 @@ export function PointsColombiaPage() {
             <Table.Body
               renderEmptyState={() =>
                 listQuery.isPending ? (
-                  <div className="customers-empty">
-                    <Spinner />
-                    <span>Cargando facturas…</span>
-                  </div>
+                  <TableLoadingState label="Cargando facturas…" />
                 ) : (
-                  <EmptyState className="customers-empty">
-                    <Gem width={28} height={28} />
-                    <strong>Sin facturas en el panel</strong>
-                    <span>Busca una factura de Siigo para empezar a acumular puntos.</span>
-                  </EmptyState>
+                  <TableEmptyState icon={<Gem />} description="Sin facturas en el panel" />
                 )
               }
             >

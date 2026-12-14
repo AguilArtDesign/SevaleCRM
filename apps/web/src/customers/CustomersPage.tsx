@@ -10,10 +10,8 @@ import {
   Checkbox,
   Drawer,
   Dropdown,
-  EmptyState,
   Label,
   ListBox,
-  SearchField,
   Separator,
   Spinner,
   Table,
@@ -50,7 +48,9 @@ import {
 } from '@sevale/validation';
 import { Chip } from '../components/Chip';
 import { getPaginationItems, Pagination } from '../components/Pagination';
+import { SearchInput } from '../components/SearchInput';
 import { Select } from '../components/Select';
+import { TableEmptyState, TableLoadingState } from '../components/TableEmptyState';
 import { useFormattedPhone } from '../components/useFormattedPhone';
 import { useCurrentUser } from '../users/useCurrentUser';
 import { CustomerForm } from './CustomerForm';
@@ -774,22 +774,13 @@ export function CustomersPage() {
           )}
         </div>
         <div className="customers-search">
-          <SearchField
+          <SearchInput
+            ariaLabel="Buscar clientes"
+            placeholder="Buscar nombre, documento, correo…"
             value={searchDraft}
-            onChange={setSearchDraft}
-            onSubmit={applySearch}
-            onClear={() => {
-              setSearchDraft('');
-              applySearch('');
-            }}
-            aria-label="Buscar clientes"
-          >
-            <SearchField.Group>
-              <SearchField.SearchIcon />
-              <SearchField.Input placeholder="Buscar nombre, documento, correo…" />
-              <SearchField.ClearButton />
-            </SearchField.Group>
-          </SearchField>
+            onValueChange={setSearchDraft}
+            onSearch={applySearch}
+          />
         </div>
       </div>
 
@@ -860,16 +851,12 @@ export function CustomersPage() {
               <Table.Body
                 renderEmptyState={() =>
                   customersQuery.isPending ? (
-                    <div className="customers-empty">
-                      <Spinner />
-                      <span>Cargando clientes…</span>
-                    </div>
+                    <TableLoadingState label="Cargando clientes…" />
                   ) : (
-                    <EmptyState className="customers-empty">
-                      <PersonMagnifier width={28} height={28} />
-                      <strong>No encontramos clientes</strong>
-                      <span>Prueba con otra búsqueda o cambia los filtros.</span>
-                    </EmptyState>
+                    <TableEmptyState
+                      icon={<PersonMagnifier />}
+                      description="No encontramos clientes"
+                    />
                   )
                 }
               >

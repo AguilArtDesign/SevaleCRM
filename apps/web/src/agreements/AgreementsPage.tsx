@@ -1,25 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  Alert,
-  Button,
-  Dropdown,
-  EmptyState,
-  Label,
-  ListBox,
-  SearchField,
-  Spinner,
-  Table,
-  toast,
-} from '@heroui/react';
+import { Alert, Button, Dropdown, Label, ListBox, Table, toast } from '@heroui/react';
 import { Briefcase, EllipsisVertical, Eye, Pencil, Plus, Xmark } from '@gravity-ui/icons';
 import { hasPermission } from '@sevale/permissions';
 import { customerCountryFlagPath } from '@sevale/shared';
 import type { CreateAgreementInput } from '@sevale/validation';
 import { Chip } from '../components/Chip';
 import { getPaginationItems, Pagination } from '../components/Pagination';
+import { SearchInput } from '../components/SearchInput';
 import { Select } from '../components/Select';
+import { TableEmptyState, TableLoadingState } from '../components/TableEmptyState';
 import { useCurrentUser } from '../users/useCurrentUser';
 import { agreementsApi, type AgreementActiveFilter, type AgreementRecord } from './api';
 import { AgreementForm } from './AgreementForm';
@@ -210,22 +201,13 @@ export function AgreementsPage() {
           )}
         </div>
         <div className="customers-search">
-          <SearchField
+          <SearchInput
+            ariaLabel="Buscar convenios"
+            placeholder="Buscar empresa, NIT o contacto…"
             value={searchDraft}
-            onChange={setSearchDraft}
-            onSubmit={() => applySearch(searchDraft)}
-            onClear={() => {
-              setSearchDraft('');
-              applySearch('');
-            }}
-            aria-label="Buscar convenios"
-          >
-            <SearchField.Group>
-              <SearchField.SearchIcon />
-              <SearchField.Input placeholder="Buscar empresa, NIT o contacto…" />
-              <SearchField.ClearButton />
-            </SearchField.Group>
-          </SearchField>
+            onValueChange={setSearchDraft}
+            onSearch={applySearch}
+          />
         </div>
       </div>
 
@@ -256,16 +238,9 @@ export function AgreementsPage() {
               <Table.Body
                 renderEmptyState={() =>
                   listQuery.isPending ? (
-                    <div className="customers-empty">
-                      <Spinner />
-                      <span>Cargando convenios…</span>
-                    </div>
+                    <TableLoadingState label="Cargando convenios…" />
                   ) : (
-                    <EmptyState className="customers-empty">
-                      <Briefcase width={28} height={28} />
-                      <strong>No encontramos convenios</strong>
-                      <span>Prueba con otra búsqueda o cambia el filtro de estado.</span>
-                    </EmptyState>
+                    <TableEmptyState icon={<Briefcase />} description="No encontramos convenios" />
                   )
                 }
               >

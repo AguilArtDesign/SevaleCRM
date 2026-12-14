@@ -1569,6 +1569,27 @@ select {
   font-size: 0.8125rem;
 }
 
+/* Cuando una tabla no tiene filas (estado vacío o de carga), la cabecera sigue visible y el estado
+   ocupa todo el alto libre entre la cabecera y el pie, centrando su contenido vertical y
+   horizontalmente. */
+.table-root .table__scroll-container:has(.table-state) {
+  display: flex;
+  flex-direction: column;
+}
+
+.table-root .table__scroll-container:has(.table-state) .table__content {
+  flex: 1 1 auto;
+  height: 100%;
+}
+
+.table-root .table__body > tr:has(> td > .table-state) {
+  height: 100%;
+}
+
+.table-state {
+  height: 100%;
+}
+
 .inventory-products-table {
   min-width: 0;
   box-shadow: none;
@@ -1923,8 +1944,7 @@ select {
 }
 
 .product-thumbnail,
-.product-detail-image,
-.inventory-empty-icon {
+.product-detail-image {
   display: grid;
   flex: 0 0 auto;
   place-items: center;
@@ -1954,7 +1974,6 @@ select {
 
 .inventory-skeleton,
 .inventory-feedback,
-.inventory-empty,
 .product-detail-skeleton,
 .product-detail-body,
 .product-source-panels,
@@ -2003,51 +2022,16 @@ select {
   width: 100%;
 }
 
-.inventory-feedback,
-.inventory-empty {
+.inventory-feedback {
   min-height: 24rem;
   align-content: center;
-  justify-items: center;
+  justify-items: stretch;
   gap: 0;
   text-align: center;
   padding-inline: var(--spacing);
   padding-bottom: var(--spacing);
   border-radius: min(32px, calc(var(--radius) * 2.5));
   background-color: var(--surface);
-}
-
-.inventory-feedback {
-  justify-items: stretch;
-}
-
-.inventory-empty-icon {
-  display: inline-flex;
-  width: 3rem;
-  height: 3rem;
-  align-items: center;
-  justify-content: center;
-  color: var(--foreground);
-  background-color: var(--default);
-  border-radius: 2rem;
-}
-.inventory-empty-icon svg {
-  width: 1.25rem;
-}
-
-.inventory-empty h2 {
-  margin: 1rem 0 0.5rem;
-  color: var(--foreground);
-  font-size: 1rem;
-  font-weight: 600;
-}
-
-.inventory-empty p {
-  max-width: 20rem;
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.875rem;
-  line-height: 1.4;
-  text-align: center;
 }
 
 .modal__backdrop,
@@ -2320,20 +2304,6 @@ select {
 
 .users-search > :first-child {
   flex: 1;
-}
-
-.users-state {
-  display: grid;
-  min-height: 16rem;
-  color: var(--muted);
-  align-content: center;
-  justify-items: center;
-  gap: 0.45rem;
-  text-align: center;
-}
-
-.users-state strong {
-  color: var(--foreground);
 }
 
 .user-identity {
@@ -3702,20 +3672,6 @@ select {
   gap: 0.4rem;
   color: var(--muted);
   font-size: 0.76rem;
-}
-
-.customer-orders-state {
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: 0.45rem;
-  color: var(--muted);
-  font-size: 0.82rem;
-  text-align: center;
-}
-
-.customer-orders-state strong {
-  color: var(--foreground);
 }
 
 .customer-orders-error {
@@ -6283,16 +6239,6 @@ select {
   padding: 0.8rem 1rem;
 }
 
-.coupons-state {
-  display: grid;
-  min-height: 16rem;
-  place-items: center;
-  align-content: center;
-  gap: 0.4rem;
-  color: var(--muted-foreground);
-  text-align: center;
-}
-
 .coupon-form-modal form {
   display: contents;
 }
@@ -6726,14 +6672,6 @@ select {
 .agreement-status--active {
   background: var(--success-soft, var(--default));
   color: var(--success, var(--foreground));
-}
-
-.agreement-empty {
-  margin: 0;
-  padding: 2rem 1rem;
-  color: var(--muted);
-  font-size: 0.8125rem;
-  text-align: center;
 }
 
 /* Mismo trato que el estado vacío de Convenios; el componente de conversación lo comparten ambos. */

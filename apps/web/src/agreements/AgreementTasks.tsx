@@ -6,7 +6,6 @@ import {
   Label,
   ListBox,
   Modal,
-  Spinner,
   Table,
   TextField,
   toast,
@@ -14,6 +13,7 @@ import {
 import {
   ArrowRotateRight,
   Check,
+  ListCheck,
   PaperPlane,
   Pencil,
   Plus,
@@ -23,6 +23,7 @@ import {
 import { Input } from '../components/Input';
 import { Select } from '../components/Select';
 import { Chip } from '../components/Chip';
+import { TableEmptyState, TableLoadingState } from '../components/TableEmptyState';
 import {
   agreementsApi,
   AgreementRequestError,
@@ -227,10 +228,7 @@ export function AgreementTasks({
       </div>
 
       {isPending ? (
-        <div className="customers-empty">
-          <Spinner />
-          <span>Cargando tareas…</span>
-        </div>
+        <TableLoadingState label="Cargando tareas…" />
       ) : isError ? (
         <Alert status="danger">
           <Alert.Content>
@@ -253,11 +251,10 @@ export function AgreementTasks({
               </Table.Header>
               <Table.Body
                 renderEmptyState={() => (
-                  <div className="agreement-empty">
-                    {tasks.length === 0
-                      ? 'Este convenio todavía no tiene tareas.'
-                      : 'No hay tareas con ese estado.'}
-                  </div>
+                  <TableEmptyState
+                    icon={<ListCheck />}
+                    description={tasks.length === 0 ? 'Sin tareas' : 'Sin resultados'}
+                  />
                 )}
               >
                 {visibleTasks.map((task) => (
