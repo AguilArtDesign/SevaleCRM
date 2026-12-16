@@ -4,7 +4,10 @@ import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { hashPassword } from 'better-auth/crypto';
 import { AppModule } from '../apps/api/src/app.module.js';
-import { buildLocalDispatchEmail } from '../apps/api/src/auth/shipment-email.js';
+import {
+  buildLocalDispatchEmail,
+  buildShipmentEmail,
+} from '../apps/api/src/auth/shipment-email.js';
 import { PrismaService } from '../apps/api/src/database/prisma.service.js';
 import { Role, Store } from '../apps/api/src/generated/prisma/client.js';
 import { OrdersRepository } from '../apps/api/src/orders/orders.repository.js';
@@ -1802,6 +1805,20 @@ try {
   };
   if (!localNotified.success || !localNotified.notifiedAt) {
     throw new Error('La notificación del despacho local no marcó el envío como notificado.');
+  }
+  // El correo de envío incluye el banner del encabezado cuando se le pasa la imagen incrustada.
+  const shipmentEmail = buildShipmentEmail(
+    {
+      customerName: 'Cliente Prueba',
+      carrier: 'Coordinadora',
+      trackingNumber: 'GUIA-PRUEBA',
+      statusLabel: 'En tránsito',
+      trackingUrl: 'https://example.com/rastreo',
+    },
+    'cid:shipment-email-header',
+  );
+  if (!shipmentEmail.html.includes('<img src="cid:shipment-email-header"')) {
+    throw new Error('El correo de envío no incluyó la imagen del encabezado.');
   }
   // El correo del despacho local no lleva guía, estado ni botón de rastreo: solo el aviso.
   const localEmail = buildLocalDispatchEmail({ customerName: 'Cliente Prueba' }, null);

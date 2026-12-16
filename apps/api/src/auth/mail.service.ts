@@ -19,11 +19,10 @@ const DEVELOPMENT_EMAIL_PATH = fileURLToPath(
 const DEVELOPMENT_EMAIL_HEADER_PATH = fileURLToPath(
   new URL('../../../../.tmp/latest-shipment-email-header.png', import.meta.url),
 );
-// La imagen no se sube a Git. En desarrollo se toma de la carpeta local de instrucciones; en
-// producción se indica la ruta con esta variable de entorno.
-const SHIPMENT_EMAIL_HEADER_PATH =
-  process.env.SHIPMENT_EMAIL_HEADER_PATH ||
-  fileURLToPath(new URL('../../../../Instruccion no subir a GIT/MailEnvios.png', import.meta.url));
+// Banner incluido en la API: nest build lo copia de src/assets a dist/assets.
+const SHIPMENT_EMAIL_HEADER_PATH = fileURLToPath(
+  new URL('../assets/MailEnvios.png', import.meta.url),
+);
 
 @Injectable()
 export class MailService {
@@ -150,7 +149,12 @@ export class MailService {
   private async readShipmentHeader(): Promise<Buffer | null> {
     try {
       return await readFile(SHIPMENT_EMAIL_HEADER_PATH);
-    } catch {
+    } catch (error) {
+      this.logger.warn(
+        `No se pudo leer la imagen de encabezado del correo de envío (${SHIPMENT_EMAIL_HEADER_PATH}): ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
       return null;
     }
   }
