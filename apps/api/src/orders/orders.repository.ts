@@ -711,15 +711,20 @@ export class OrdersRepository {
           createdByUserId,
         },
       });
-      // La conversación del pedido también refleja el despacho. El autor no se escribe en el
-      // texto: queda en la relación con `User` y la interfaz muestra su nombre.
-      await transaction.orderOperationComment.create({
-        data: {
-          operationId,
-          userId: createdByUserId,
-          comment: buildShipmentComment(input, existingShipment === null),
-        },
-      });
+      // La conversación del pedido solo recibe el comentario automático al despachar con una
+      // transportadora real; en otros estados queda únicamente la nota que haya escrito logística.
+      // El autor no se escribe en el texto: queda en la relación con `User` y la interfaz muestra su
+      // nombre.
+      const shipmentComment = buildShipmentComment(input);
+      if (shipmentComment) {
+        await transaction.orderOperationComment.create({
+          data: {
+            operationId,
+            userId: createdByUserId,
+            comment: shipmentComment,
+          },
+        });
+      }
       // Asignar el envío es una modificación de la operación, así que también firma la ficha.
       await transaction.orderOperation.update({
         where: { id: operationId },

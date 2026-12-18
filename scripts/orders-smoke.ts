@@ -1222,18 +1222,20 @@ try {
     data: Array<{ comment: string; author: { name: string } | null }>;
   };
   const preparingComment = preparingComments.data.find(({ comment }) =>
-    comment.includes('Se está preparando el pedido.'),
+    comment.includes('Pedido separado por logística.'),
   );
   if (
+    preparingComments.data.some(({ comment }) => comment.includes('Se está preparando el pedido.')) ||
     !preparingComment ||
     preparingComment.author?.name !== 'Orders Smoke LOGISTICS' ||
-    !preparingComment.comment.includes('Pedido separado por logística.') ||
     preparingComment.comment.includes('Número de Guía') ||
     preparingComments.data.some(({ comment }) =>
       comment.includes('Se han enviado los detalles del envío'),
     )
   ) {
-    throw new Error('La preparación del envío mencionó la guía o envió correo al cliente.');
+    throw new Error(
+      'La preparación del envío dejó una frase automática, mencionó la guía o envió correo al cliente.',
+    );
   }
 
   // Repetir el mismo guardado no deja otro evento ni otro comentario: logística puede pulsar
@@ -1257,7 +1259,7 @@ try {
   };
   if (
     repeatedPreparing.shipment.events.length !== 1 ||
-    repeatedComments.data.filter(({ comment }) => comment.includes('Se está preparando el pedido.'))
+    repeatedComments.data.filter(({ comment }) => comment.includes('Pedido separado por logística.'))
       .length !== 1
   ) {
     throw new Error('Un guardado idéntico duplicó el evento o el comentario del envío.');
@@ -1320,10 +1322,8 @@ try {
   if (
     !shipmentComment ||
     shipmentComment.author?.name !== 'Orders Smoke LOGISTICS' ||
-    !shipmentComment.comment.includes('Coordinadora') ||
-    !shipmentComment.comment.includes('Número de Guía') ||
-    !shipmentComment.comment.includes('Guía asignada por logística.') ||
-    shipmentComment.comment.includes('Nota:')
+    shipmentComment.comment !==
+      `Se ha despachado el pedido por Coordinadora con el Número de Guía TRACK-${runId}.\n**Nota**\nGuía asignada por logística.`
   ) {
     throw new Error('El despacho no dejó el comentario esperado con su autor.');
   }
@@ -1386,17 +1386,18 @@ try {
     data: Array<{ comment: string }>;
   };
   const transitComment = transitComments.data.find(({ comment }) =>
-    comment.includes('El pedido está en tránsito.'),
+    comment.includes('Paquete entregado a la transportadora.'),
   );
   if (
+    transitComments.data.some(({ comment }) => comment.includes('El pedido está en tránsito.')) ||
     !transitComment ||
     transitComment.comment.includes('Coordinadora') ||
     transitComment.comment.includes('Número de Guía') ||
-    !transitComment.comment.includes('Paquete entregado a la transportadora.') ||
-    transitComment.comment.includes('Nota:')
+    transitComment.comment.includes('Nota:') ||
+    transitComment.comment !== 'Paquete entregado a la transportadora.'
   ) {
     throw new Error(
-      'La novedad de tránsito repitió la guía o la transportadora, o perdió la nota.',
+      'La novedad de tránsito dejó una frase automática, repitió la guía o la transportadora, o perdió la nota.',
     );
   }
   // El aviso al cliente es manual: los cambios de estado posteriores no lo repiten.
@@ -1574,16 +1575,21 @@ try {
     data: Array<{ comment: string }>;
   };
   const internalComment = internalComments.data.find(({ comment }) =>
-    comment.includes('Se ha registrado un despacho interno.'),
+    comment.includes('Entrega interna a un familiar.'),
   );
   if (
+    internalComments.data.some(({ comment }) =>
+      comment.includes('Se ha registrado un despacho interno.'),
+    ) ||
     !internalComment ||
-    !internalComment.comment.includes('Entrega interna a un familiar.') ||
+    internalComment.comment !== 'Entrega interna a un familiar.' ||
     internalComments.data.some(({ comment }) =>
       comment.includes('Se han enviado los detalles del envío'),
     )
   ) {
-    throw new Error('El despacho interno no dejó su comentario o envió correo al cliente.');
+    throw new Error(
+      'El despacho interno dejó una frase automática, perdió su nota o envió correo al cliente.',
+    );
   }
 
   const internalUpdateResponse = await api(
@@ -1606,13 +1612,16 @@ try {
     await api(`/api/orders/${internalOperation.id}/comments`, adminCookie)
   ).json()) as { data: Array<{ comment: string }> };
   const internalUpdateComment = internalCommentsAfter.data.find(({ comment }) =>
-    comment.includes('Se ha actualizado el despacho interno.'),
+    comment.includes('Entregado en mano.'),
   );
   if (
     internalUpdated.shipment.events.length !== 2 ||
     !internalUpdated.shipment.events.some(({ status }) => status === 'DISPATCHED') ||
     internalUpdateComment === undefined ||
-    !internalUpdateComment.comment.includes('Entregado en mano.')
+    internalUpdateComment.comment !== 'Entregado en mano.' ||
+    internalCommentsAfter.data.some(({ comment }) =>
+      comment.includes('Se ha actualizado el despacho interno.'),
+    )
   ) {
     throw new Error('La nota del despacho interno no quedó en el historial y la conversación.');
   }
@@ -1746,10 +1755,16 @@ try {
     data: Array<{ comment: string }>;
   };
   const localComment = localComments.data.find(({ comment }) =>
-    comment.includes('Se ha registrado un despacho local.'),
+    comment.includes('Entrega con un distribuidor local.'),
   );
-  if (!localComment || !localComment.comment.includes('Entrega con un distribuidor local.')) {
-    throw new Error('El despacho local no dejó el comentario esperado.');
+  if (
+    localComments.data.some(({ comment }) =>
+      comment.includes('Se ha registrado un despacho local.'),
+    ) ||
+    !localComment ||
+    localComment.comment !== 'Entrega con un distribuidor local.'
+  ) {
+    throw new Error('El despacho local dejó una frase automática o perdió su nota.');
   }
 
   const localGuideResponse = await api(

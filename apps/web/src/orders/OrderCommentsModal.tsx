@@ -25,12 +25,22 @@ type CommentToken = { start: number; end: number; node: ReactNode };
 
 /**
  * Pinta los elementos activos dentro del texto de un comentario: las menciones (`@Nombre`) con el
- * azul de acento y la guía como enlace cuando la transportadora tiene plantilla de rastreo
- * (Coordinadora y FedEx). Interrapidísimo todavía no expone un parámetro en su URL, así que su guía
- * queda como texto.
+ * azul de acento, la negrita markdown (`**texto**`) y la guía como enlace cuando la transportadora
+ * tiene plantilla de rastreo (Coordinadora y FedEx). Interrapidísimo todavía no expone un parámetro
+ * en su URL, así que su guía queda como texto.
  */
 function renderCommentContent(comment: string, userNames: string[]): ReactNode {
   const tokens: CommentToken[] = [];
+  const boldPattern = /\*\*([^*\n]+)\*\*/g;
+  let boldMatch: RegExpExecArray | null;
+  while ((boldMatch = boldPattern.exec(comment)) !== null) {
+    const start = boldMatch.index;
+    tokens.push({
+      start,
+      end: start + boldMatch[0].length,
+      node: <strong key={`bold-${start}`}>{boldMatch[1]}</strong>,
+    });
+  }
   // Primero los nombres más largos: «Ana María» debe ganarle a «Ana» cuando ambos existen.
   const names = [...new Set(userNames)].filter(Boolean).sort((a, b) => b.length - a.length);
   for (const name of names) {
