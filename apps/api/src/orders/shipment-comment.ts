@@ -1,7 +1,4 @@
-import {
-  isNotifiableShipmentCarrier,
-  isUntrackedDispatch,
-} from '@sevale/shared';
+import { isNotifiableShipmentCarrier, isUntrackedDispatch } from '@sevale/shared';
 import type { UpdateShipmentInput } from '@sevale/validation';
 
 /**

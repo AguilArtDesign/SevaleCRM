@@ -1225,7 +1225,9 @@ try {
     comment.includes('Pedido separado por logística.'),
   );
   if (
-    preparingComments.data.some(({ comment }) => comment.includes('Se está preparando el pedido.')) ||
+    preparingComments.data.some(({ comment }) =>
+      comment.includes('Se está preparando el pedido.'),
+    ) ||
     !preparingComment ||
     preparingComment.author?.name !== 'Orders Smoke LOGISTICS' ||
     preparingComment.comment.includes('Número de Guía') ||
@@ -1259,8 +1261,9 @@ try {
   };
   if (
     repeatedPreparing.shipment.events.length !== 1 ||
-    repeatedComments.data.filter(({ comment }) => comment.includes('Pedido separado por logística.'))
-      .length !== 1
+    repeatedComments.data.filter(({ comment }) =>
+      comment.includes('Pedido separado por logística.'),
+    ).length !== 1
   ) {
     throw new Error('Un guardado idéntico duplicó el evento o el comentario del envío.');
   }
