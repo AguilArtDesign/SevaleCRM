@@ -348,7 +348,8 @@ try {
     throw new Error('El fallo WooCommerce alteró datos confirmados o la última sincronización.');
   }
 
-  // Bodegas: opcionales, informativas y sin efecto en el estado de sincronización ni en el stock.
+  // Bodegas: el desglose alimenta el stock, que cuenta solo la bodega principal (PALI + SERATUS).
+  // Sin `siigo_warehouses`, `siigo_stock` sigue siendo el respaldo.
   const warehouseBase = {
     siigo_id: matchingPayload.siigo_id,
     sku: matchingPayload.sku,
@@ -389,11 +390,18 @@ try {
       siigoWarehouses: { id: number; name: string; quantity: number }[] | null;
       siigoWarehousesUpdatedAt: string | null;
     };
-    changes: Record<string, unknown>;
+    changes: {
+      stock: { previous: number; current: number } | null;
+      syncStatus: { previous: string; current: string } | null;
+      priceCop: unknown;
+      priceUsd: unknown;
+    };
   };
   if (
-    warehouseUpdate.product.siigoStock !== 8 ||
-    warehouseUpdate.product.syncStatus !== 'SYNCED' ||
+    // Bodega = PALI 4 + SERATUS 5 = 9; quedan fuera Sin asignar, Portal 80 y la bodega desconocida.
+    warehouseUpdate.product.siigoStock !== 9 ||
+    // La tienda todavía tiene 8: el stock nuevo la deja desactualizada.
+    warehouseUpdate.product.syncStatus !== 'OUT_OF_SYNC' ||
     warehouseUpdate.product.siigoWarehouses?.length !== 3 ||
     warehouseUpdate.product.siigoWarehouses[0]?.id !== 178 ||
     warehouseUpdate.product.siigoWarehouses[0]?.name !== 'Bodega' ||
@@ -405,7 +413,11 @@ try {
     warehouseUpdate.product.siigoWarehouses[2]?.name !== 'Bodega 999' ||
     warehouseUpdate.product.siigoWarehouses[2]?.quantity !== 1 ||
     !warehouseUpdate.product.siigoWarehousesUpdatedAt ||
-    Object.values(warehouseUpdate.changes).some((change) => change !== null)
+    warehouseUpdate.changes.stock?.previous !== 8 ||
+    warehouseUpdate.changes.stock.current !== 9 ||
+    warehouseUpdate.changes.syncStatus?.current !== 'OUT_OF_SYNC' ||
+    warehouseUpdate.changes.priceCop !== null ||
+    warehouseUpdate.changes.priceUsd !== null
   ) {
     throw new Error('La actualización de bodegas devolvió un resultado inesperado.');
   }
@@ -445,6 +457,12 @@ try {
 
   const preservedResponse = await post(warehouseBase, `Bearer ${apiKey}`);
   expectStatus(preservedResponse, 200, 'Actualización sin bodegas');
+  const preserved = (await preservedResponse.json()) as {
+    product: { siigoStock: number; syncStatus: string };
+  };
+  if (preserved.product.siigoStock !== 8 || preserved.product.syncStatus !== 'SYNCED') {
+    throw new Error('Omitir siigo_warehouses no usó siigo_stock como respaldo.');
+  }
   const preservedProduct = await prisma.product.findUniqueOrThrow({ where: { id: product.id } });
   const preservedWarehouses = preservedProduct.siigoWarehouses as
     | {
@@ -469,13 +487,14 @@ try {
   );
   expectStatus(clearedResponse, 200, 'Bodegas vacías');
   const cleared = (await clearedResponse.json()) as {
-    product: { siigoWarehouses: { id: number; quantity: number }[] | null };
+    product: { siigoStock: number; siigoWarehouses: { id: number; quantity: number }[] | null };
   };
   if (
     !Array.isArray(cleared.product.siigoWarehouses) ||
-    cleared.product.siigoWarehouses.length !== 0
+    cleared.product.siigoWarehouses.length !== 0 ||
+    cleared.product.siigoStock !== 0
   ) {
-    throw new Error('Una lista vacía de bodegas no limpió el snapshot.');
+    throw new Error('Una lista vacía de bodegas no limpió el snapshot o no dejó el stock en 0.');
   }
   const clearedProduct = await prisma.product.findUniqueOrThrow({ where: { id: product.id } });
   if (
@@ -498,11 +517,12 @@ try {
   );
   expectStatus(negativeResponse, 200, 'Cantidades negativas');
   const negative = (await negativeResponse.json()) as {
-    product: { siigoWarehouses: { id: number; quantity: number }[] | null };
+    product: { siigoStock: number; siigoWarehouses: { id: number; quantity: number }[] | null };
   };
   if (
     !Array.isArray(negative.product.siigoWarehouses) ||
-    negative.product.siigoWarehouses.length !== 0
+    negative.product.siigoWarehouses.length !== 0 ||
+    negative.product.siigoStock !== 0
   ) {
     throw new Error('Las cantidades negativas se mostraron en el desglose de bodegas.');
   }
@@ -529,8 +549,12 @@ try {
     );
   }
   const afterInvalid = await prisma.product.findUniqueOrThrow({ where: { id: product.id } });
-  if (!Array.isArray(afterInvalid.siigoWarehouses) || afterInvalid.siigoWarehouses.length !== 0) {
-    throw new Error('Un payload inválido de bodegas modificó el snapshot.');
+  if (
+    !Array.isArray(afterInvalid.siigoWarehouses) ||
+    afterInvalid.siigoWarehouses.length !== 0 ||
+    afterInvalid.siigoStock !== 0
+  ) {
+    throw new Error('Un payload inválido de bodegas modificó el snapshot o el stock.');
   }
 
   // Siigo usa -1 en `available_quantity` cuando no hay asignación: el webhook lo normaliza a 0 en

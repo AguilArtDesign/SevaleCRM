@@ -59,6 +59,12 @@ export {
   pointsErrorServices,
 } from './puntos-colombia-errors.js';
 export type { PointsErrorDiagnosis, PointsErrorService } from './puntos-colombia-errors.js';
+export {
+  PRINCIPAL_WAREHOUSE_GROUP_ID,
+  PRINCIPAL_WAREHOUSE_IDS,
+  isPrincipalWarehouseId,
+  principalWarehouseStock,
+} from './warehouse-stock.js';
 export { wooCustomerUsername } from './customer-username.js';
 export type { WooUsernameSource } from './customer-username.js';
 

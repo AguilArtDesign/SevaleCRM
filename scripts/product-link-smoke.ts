@@ -400,7 +400,7 @@ try {
     preview.isLinked ||
     preview.store.store !== 'PALI' ||
     preview.store.variationId !== '9102' ||
-    preview.syncStatus !== 'SYNCED' ||
+    preview.syncStatus !== 'OUT_OF_SYNC' ||
     !preview.canLink ||
     preview.siigo.warehouses?.length !== 4 ||
     preview.siigo.warehouses[0]?.id !== -1 ||

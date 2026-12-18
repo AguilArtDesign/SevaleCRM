@@ -2,30 +2,66 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Popover, Skeleton } from '@heroui/react';
 import { Boxes3 } from '@gravity-ui/icons';
+import { PRINCIPAL_WAREHOUSE_GROUP_ID } from '@sevale/shared';
 import { inventoryApi, type ProductWarehouseStock } from './api';
 
 const quantityFormat = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 0 });
 
-function WarehouseList({ warehouses }: { warehouses: ProductWarehouseStock[] }) {
+function unitsText(quantity: number): string {
+  return `${quantityFormat.format(quantity)} ${quantity === 1 ? 'unidad' : 'unidades'}`;
+}
+
+function WarehouseRows({ warehouses }: { warehouses: ProductWarehouseStock[] }) {
+  return (
+    <dl className="inventory-warehouses-list">
+      {warehouses.map((warehouse) => (
+        <div key={warehouse.id}>
+          <dt title={warehouse.name}>{warehouse.name}</dt>
+          <dd>{unitsText(warehouse.quantity)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/**
+ * El desglose separa lo que cuenta como stock (la bodega principal, PALI + SERATUS) de las demás
+ * bodegas de Siigo, que se muestran solo como referencia. El pie resume ambas cifras.
+ */
+function WarehouseBreakdown({ warehouses }: { warehouses: ProductWarehouseStock[] }) {
+  const principal = warehouses.find((warehouse) => warehouse.id === PRINCIPAL_WAREHOUSE_GROUP_ID);
+  const available = principal?.quantity ?? 0;
+  const others = warehouses.filter((warehouse) => warehouse.id !== PRINCIPAL_WAREHOUSE_GROUP_ID);
   const total = warehouses.reduce((sum, warehouse) => sum + warehouse.quantity, 0);
   return (
     <>
-      <dl className="inventory-warehouses-list">
-        {warehouses.map((warehouse) => (
-          <div key={warehouse.id}>
-            <dt title={warehouse.name}>{warehouse.name}</dt>
-            <dd>
-              {quantityFormat.format(warehouse.quantity)}{' '}
-              {warehouse.quantity === 1 ? 'unidad' : 'unidades'}
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <section className="inventory-warehouses-section">
+        <span className="inventory-warehouses-section-title">Disponible</span>
+        <WarehouseRows
+          warehouses={[
+            {
+              id: PRINCIPAL_WAREHOUSE_GROUP_ID,
+              name: principal?.name ?? 'Bodega',
+              quantity: available,
+            },
+          ]}
+        />
+      </section>
+      {others.length > 0 && (
+        <section className="inventory-warehouses-section">
+          <span className="inventory-warehouses-section-title">Total en Siigo</span>
+          <WarehouseRows warehouses={others} />
+        </section>
+      )}
       <div className="inventory-warehouses-total">
-        <span>Total</span>
-        <span>
-          {quantityFormat.format(total)} {total === 1 ? 'unidad' : 'unidades'}
-        </span>
+        <div className="inventory-warehouses-total-row">
+          <span>Disponibles</span>
+          <span>{unitsText(available)}</span>
+        </div>
+        <div className="inventory-warehouses-total-row">
+          <span>Total</span>
+          <span>{unitsText(total)}</span>
+        </div>
       </div>
     </>
   );
@@ -93,7 +129,7 @@ export function WarehouseStockPopover({
               {warehouses.length > 0 && (
                 <div className="inventory-warehouses-stale">
                   <span className="inventory-warehouses-note">Último dato guardado</span>
-                  <WarehouseList warehouses={warehouses} />
+                  <WarehouseBreakdown warehouses={warehouses} />
                 </div>
               )}
             </div>
@@ -107,7 +143,7 @@ export function WarehouseStockPopover({
             <span className="inventory-warehouses-empty">Sin bodegas con stock.</span>
           ) : (
             <div className="inventory-warehouses-content">
-              <WarehouseList warehouses={warehouses} />
+              <WarehouseBreakdown warehouses={warehouses} />
             </div>
           )}
         </Popover.Dialog>

@@ -1,4 +1,5 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { principalWarehouseStock } from '@sevale/shared';
 import type { SiigoProductLookupQuery, SiigoProductUpdateInput } from '@sevale/validation';
 import { displayWarehouses, parseWarehouseSnapshot } from '../../common/product-warehouses.js';
 import type { Product, SyncStatus } from '../../generated/prisma/client.js';
@@ -25,6 +26,7 @@ function calculateSyncStatus(
   product: Product,
   siigoPriceMxn: number | null,
   siigoPriceEur: number | null,
+  siigoStock: number,
 ): SyncStatus {
   if (input.woo_sync?.success === false) return 'ERROR';
   const wooSync = input.woo_sync?.success === true ? input.woo_sync : null;
@@ -41,7 +43,7 @@ function calculateSyncStatus(
       priceMxn: wooSync?.price_mxn ?? decimalOrNull(product.wooPriceMxn),
       priceEur: wooSync?.price_eur ?? decimalOrNull(product.wooPriceEur),
     },
-    input.siigo_stock,
+    siigoStock,
     wooSync?.stock ?? product.wooStock,
   )
     ? 'SYNCED'
@@ -109,7 +111,24 @@ export class SiigoWebhookService {
 
     const siigoPriceMxn = input.siigo_price_mxn ?? decimalOrNull(previous.siigoPriceMxn);
     const siigoPriceEur = input.siigo_price_eur ?? decimalOrNull(previous.siigoPriceEur);
-    const syncStatus = calculateSyncStatus(input, previous, siigoPriceMxn, siigoPriceEur);
+    // El payload de n8n no cambia: llega el total de Siigo en `siigo_stock` y el desglose en
+    // `siigo_warehouses`. El CRM cuenta solo la bodega principal (PALI + SERATUS). Si el flujo
+    // todavía no envía el desglose, se conserva el `siigo_stock` recibido como respaldo.
+    const parsedWarehouses =
+      input.siigo_warehouses !== undefined
+        ? parseWarehouseSnapshot(input.siigo_warehouses)
+        : undefined;
+    const siigoStock =
+      parsedWarehouses !== undefined && parsedWarehouses !== null
+        ? principalWarehouseStock(parsedWarehouses)
+        : input.siigo_stock;
+    const syncStatus = calculateSyncStatus(
+      input,
+      previous,
+      siigoPriceMxn,
+      siigoPriceEur,
+      siigoStock,
+    );
     const checkedAt = new Date();
     const updated = await this.repository.update(input.siigo_id, {
       siigoPriceCop: input.siigo_price_cop,
@@ -117,11 +136,11 @@ export class SiigoWebhookService {
       // `undefined` deja la columna como está: un n8n sin desplegar no borra el dato guardado.
       siigoPriceMxn: input.siigo_price_mxn,
       siigoPriceEur: input.siigo_price_eur,
-      siigoStock: input.siigo_stock,
+      siigoStock,
       lastCheckAt: checkedAt,
-      ...(input.siigo_warehouses !== undefined
+      ...(parsedWarehouses !== undefined
         ? {
-            siigoWarehouses: parseWarehouseSnapshot(input.siigo_warehouses) ?? [],
+            siigoWarehouses: parsedWarehouses ?? [],
             siigoWarehousesUpdatedAt: checkedAt,
           }
         : {}),
@@ -143,7 +162,7 @@ export class SiigoWebhookService {
       priceUsd: numericChange(decimalOrNull(previous.siigoPriceUsd), input.siigo_price_usd),
       priceMxn: numericChange(decimalOrNull(previous.siigoPriceMxn), siigoPriceMxn),
       priceEur: numericChange(decimalOrNull(previous.siigoPriceEur), siigoPriceEur),
-      stock: numericChange(previous.siigoStock, input.siigo_stock),
+      stock: numericChange(previous.siigoStock, siigoStock),
       syncStatus:
         previous.syncStatus === syncStatus
           ? null

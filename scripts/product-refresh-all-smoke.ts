@@ -292,7 +292,7 @@ try {
 
   const matchProduct = await createProduct('BULK-MATCH', {
     prices: { cop: 100, usd: 10, mxn: 50, eur: 5 },
-    stock: 7,
+    stock: 3,
   });
   const diffProduct = await createProduct('BULK-DIFF', {
     prices: { cop: 100, usd: 10, mxn: 50, eur: 4 },
@@ -300,7 +300,7 @@ try {
   });
   const secondProduct = await createProduct('BULK-SECOND', {
     prices: { cop: 200, usd: 20, mxn: 60, eur: 6 },
-    stock: 8,
+    stock: 3,
   });
   const beforeMatch = await prisma.product.findUniqueOrThrow({ where: { id: matchProduct.id } });
   const beforeDiff = await prisma.product.findUniqueOrThrow({ where: { id: diffProduct.id } });
@@ -384,7 +384,7 @@ try {
     Number(afterMatch.siigoPriceUsd) !== 10 ||
     Number(afterMatch.siigoPriceMxn) !== 50 ||
     Number(afterMatch.siigoPriceEur) !== 5 ||
-    afterMatch.siigoStock !== 7 ||
+    afterMatch.siigoStock !== 3 ||
     !Array.isArray(rawWarehouses) ||
     rawWarehouses.length !== 2 ||
     rawWarehouses[0]?.id !== -1 ||
@@ -394,7 +394,7 @@ try {
     afterMatch.lastSyncAt?.getTime() !== beforeMatch.lastSyncAt?.getTime() ||
     afterMatch.updatedAt.getTime() !== beforeMatch.updatedAt.getTime() ||
     Number(afterMatch.wooPriceEur) !== 5 ||
-    afterMatch.wooStock !== 7
+    afterMatch.wooStock !== 3
   ) {
     throw new Error('El producto coincidente no quedó sincronizado o se alteró WooCommerce.');
   }
@@ -403,7 +403,7 @@ try {
   if (
     afterDiff.syncStatus !== SyncStatus.OUT_OF_SYNC ||
     Number(afterDiff.siigoPriceEur) !== 5 ||
-    afterDiff.siigoStock !== 7 ||
+    afterDiff.siigoStock !== 3 ||
     Number(afterDiff.wooPriceEur) !== 4 ||
     afterDiff.wooStock !== 6 ||
     afterDiff.lastSyncAt?.getTime() !== beforeDiff.lastSyncAt?.getTime() ||
@@ -417,7 +417,7 @@ try {
     afterSecond.syncStatus !== SyncStatus.SYNCED ||
     Number(afterSecond.siigoPriceCop) !== 200 ||
     Number(afterSecond.siigoPriceUsd) !== 20 ||
-    afterSecond.siigoStock !== 8
+    afterSecond.siigoStock !== 3
   ) {
     throw new Error('El producto de la segunda página no se actualizó.');
   }

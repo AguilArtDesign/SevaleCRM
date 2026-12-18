@@ -1,3 +1,5 @@
+import { PRINCIPAL_WAREHOUSE_GROUP_ID, isPrincipalWarehouseId } from '@sevale/shared';
+
 export type WarehouseCatalogEntry = {
   /** Identificador que usa Siigo en `warehouses[].id`; -1 es «Sin asignar». */
   id: number;
@@ -66,12 +68,11 @@ export const warehouseCatalog: readonly WarehouseCatalogEntry[] = [
 const warehouseById = new Map(warehouseCatalog.map((warehouse) => [warehouse.id, warehouse]));
 
 /** PALI y SERATUS representan la bodega principal y se agrupan bajo un solo id visible. */
-const PRINCIPAL_WAREHOUSE_IDS = new Set([177, 178]);
-export const PRINCIPAL_WAREHOUSE_ID = 178;
+export const PRINCIPAL_WAREHOUSE_ID = PRINCIPAL_WAREHOUSE_GROUP_ID;
 
 /** Id de la fila donde se agrupa una bodega; las bodegas principales comparten el mismo. */
 export function warehouseDisplayGroupId(id: number): number {
-  return PRINCIPAL_WAREHOUSE_IDS.has(id) ? PRINCIPAL_WAREHOUSE_ID : id;
+  return isPrincipalWarehouseId(id) ? PRINCIPAL_WAREHOUSE_ID : id;
 }
 
 /** Nombre visible para una bodega; usa el nombre recibido solo si el id no está en el glosario. */

@@ -21,6 +21,7 @@ function recordRequest(sku: string | null) {
 type SiigoProductOptions = {
   missingCop?: boolean;
   stock?: number;
+  warehouses?: unknown;
 };
 
 function siigoProduct(sku: string, options: SiigoProductOptions = {}) {
@@ -37,14 +38,17 @@ function siigoProduct(sku: string, options: SiigoProductOptions = {}) {
     name: `Producto ${sku}`,
     available_quantity: options.stock ?? 7,
     prices: [{ currency_code: 'COP', price_list: priceList }],
-    warehouses: [
-      { id: -1, name: 'Sin asignar', quantity: 1 },
-      { id: 177, name: 'PALI', quantity: 2 },
-      { id: 178, name: 'SERATUS', quantity: 3 },
-      { id: 185, name: 'SERATUS BOGOTA PORTAL 80', quantity: 1 },
-      // Siigo puede devolver cantidades negativas; el CRM debe descartarlas.
-      { id: 188, name: 'SERATUS BOGOTA FLORENCIA', quantity: -4 },
-    ],
+    warehouses:
+      options.warehouses === undefined
+        ? [
+            { id: -1, name: 'Sin asignar', quantity: 1 },
+            { id: 177, name: 'PALI', quantity: 2 },
+            { id: 178, name: 'SERATUS', quantity: 3 },
+            { id: 185, name: 'SERATUS BOGOTA PORTAL 80', quantity: 1 },
+            // Siigo puede devolver cantidades negativas; el CRM debe descartarlas.
+            { id: 188, name: 'SERATUS BOGOTA FLORENCIA', quantity: -4 },
+          ]
+        : options.warehouses,
   };
 }
 
@@ -72,10 +76,14 @@ const upstream = createServer((request, response) => {
     return send(request, response, { results: [siigoProduct(sku, { missingCop: true })] });
   }
   if (sku === 'REFRESH-DECIMAL-STOCK') {
-    return send(request, response, { results: [siigoProduct(sku, { stock: 7.5 })] });
+    return send(request, response, {
+      results: [siigoProduct(sku, { stock: 7.5, warehouses: null })],
+    });
   }
   if (sku === 'REFRESH-NEGATIVE-STOCK') {
-    return send(request, response, { results: [siigoProduct(sku, { stock: -1 })] });
+    return send(request, response, {
+      results: [siigoProduct(sku, { stock: -1, warehouses: null })],
+    });
   }
   return send(request, response, { results: [siigoProduct(sku)] });
 });
@@ -248,7 +256,7 @@ try {
   const adminCookie = await login(emails[0]);
   const commercialCookie = await login(emails[1]);
 
-  const matchProduct = await createProduct('REFRESH-MATCH', { priceEur: 5, stock: 7 });
+  const matchProduct = await createProduct('REFRESH-MATCH', { priceEur: 5, stock: 5 });
   const matchPath = `/api/products/${matchProduct.id}/refresh-from-siigo`;
 
   expectStatus(await api(matchPath, undefined, { method: 'POST' }), 401, 'Actualización anónima');
@@ -268,7 +276,7 @@ try {
     updated.siigoPriceUsd !== 10 ||
     updated.siigoPriceMxn !== 50 ||
     updated.siigoPriceEur !== 5 ||
-    updated.siigoStock !== 7 ||
+    updated.siigoStock !== 5 ||
     updated.siigoWarehouses?.length !== 3 ||
     updated.siigoWarehouses[0]?.id !== -1 ||
     updated.siigoWarehouses[0]?.name !== 'Sin asignar' ||
@@ -286,7 +294,7 @@ try {
     updated.wooPriceUsd !== 10 ||
     updated.wooPriceMxn !== 50 ||
     updated.wooPriceEur !== 5 ||
-    updated.wooStock !== 7 ||
+    updated.wooStock !== 5 ||
     updated.siigoId !== beforeMatch.siigoId ||
     updated.productName !== beforeMatch.productName
   ) {
@@ -338,7 +346,7 @@ try {
   if (
     diff.syncStatus !== 'OUT_OF_SYNC' ||
     diff.siigoPriceEur !== 5 ||
-    diff.siigoStock !== 7 ||
+    diff.siigoStock !== 5 ||
     diff.wooPriceEur !== 4 ||
     diff.wooStock !== 6 ||
     !diff.lastCheckAt ||

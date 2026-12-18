@@ -237,7 +237,7 @@ try {
     siigo.priceUsd !== 22.5 ||
     siigo.priceMxn !== 847 ||
     siigo.priceEur !== 45 ||
-    siigo.stock !== 14 ||
+    siigo.stock !== 11 ||
     siigo.warehouses?.length !== 2 ||
     siigo.warehouses[0]?.id !== -1 ||
     siigo.warehouses[0]?.quantity !== 3 ||
@@ -253,10 +253,13 @@ try {
   );
   expectStatus(noWarehousesResponse, 200, 'Lectura de Siigo sin bodegas');
   const noWarehouses = (await noWarehousesResponse.json()) as {
+    stock: number;
     warehouses: { id: number; name: string; quantity: number }[] | null;
   };
-  if (noWarehouses.warehouses !== null) {
-    throw new Error('La ausencia de bodegas no se preservó como null.');
+  if (noWarehouses.warehouses !== null || noWarehouses.stock !== 5) {
+    throw new Error(
+      'La ausencia de bodegas no se preservó como null o no usó el stock de respaldo.',
+    );
   }
 
   const seratusResponse = await api(

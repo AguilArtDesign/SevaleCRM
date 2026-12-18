@@ -1,4 +1,5 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { principalWarehouseStock } from '@sevale/shared';
 import {
   IntegrationAuthenticationException,
   integrationGet,
@@ -215,6 +216,7 @@ function normalizeProduct(value: unknown, requestedSku: string | null = null): S
   // La búsqueda por SKU exige coincidencia exacta; el barrido del catálogo acepta cualquiera.
   if (requestedSku !== null && sku.toUpperCase() !== requestedSku.toUpperCase()) return null;
   const prices = priceIndex(value);
+  const warehouses = parseWarehouseSnapshot(value.warehouses);
   return {
     id,
     sku,
@@ -223,11 +225,11 @@ function normalizeProduct(value: unknown, requestedSku: string | null = null): S
     priceUsd: priceOf(prices, 'USD'),
     priceMxn: priceOf(prices, 'MXN'),
     priceEur: priceOf(prices, 'EUR'),
-    // Siigo usa -1 como «Sin asignar» y a veces lo devuelve también en `available_quantity`. Una
-    // existencia negativa no es válida: se normaliza a 0 en vez de rechazar el producto entero,
-    // igual que con las cantidades de bodega.
-    stock: Math.max(stock, 0),
-    warehouses: parseWarehouseSnapshot(value.warehouses),
+    // El stock que cuenta es solo el de la bodega principal (PALI + SERATUS); `available_quantity`
+    // suma todas las bodegas, incluidas «Sin asignar» y las sedes, y no sirve para vender ni
+    // sincronizar. Solo se usa como respaldo si Siigo no envía un desglose reconocible.
+    stock: warehouses !== null ? principalWarehouseStock(warehouses) : Math.max(stock, 0),
+    warehouses,
   };
 }
 
