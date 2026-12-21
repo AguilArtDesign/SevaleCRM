@@ -1,6 +1,75 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { isUntrackedDispatch } from '@sevale/shared';
 import type { ShipmentListQuery } from '@sevale/validation';
+import type {
+  CarrierTracking,
+  CarrierTrackingEvent,
+  ShipmentCarrierTracking,
+} from '../common/carrier-tracking.js';
+import { CoordinadoraService } from '../integrations/coordinadora/coordinadora.service.js';
 import { ShipmentsRepository } from './shipments.repository.js';
+
+/** Vigencia del snapshot: en tránsito no se consulta la transportadora más de una vez cada 5 min. */
+const TRACKING_TTL_MS = 5 * 60 * 1000;
+
+/**
+ * Estados que cierran el recorrido de la guía: después de ellos no se consulta la transportadora
+ * salvo que el usuario pulse «Actualizar». Se comparan sin mayúsculas ni tildes.
+ */
+const TERMINAL_TRACKING_STATUSES = new Set([
+  'entregada',
+  'entregado',
+  'devuelta',
+  'devuelto',
+  'rechazada',
+  'rechazado',
+  'cancelada',
+  'cancelado',
+]);
+
+type TrackingSnapshot = {
+  guide: string;
+  currentStatus: string | null;
+  currentStatusId: number | null;
+  origin: string | null;
+  destination: string | null;
+  events: CarrierTrackingEvent[];
+};
+
+const normalizeCarrierName = (value: string) =>
+  value
+    .trim()
+    .toLocaleLowerCase('es')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+function isTerminalTrackingStatus(status: string | null): boolean {
+  return status !== null && TERMINAL_TRACKING_STATUSES.has(normalizeCarrierName(status));
+}
+
+/** ¿El rastreo recién consultado es igual al snapshot guardado? */
+function sameTracking(
+  stored: Omit<TrackingSnapshot, 'events'> & { events: unknown },
+  next: TrackingSnapshot,
+): boolean {
+  return (
+    stored.guide === next.guide &&
+    stored.currentStatus === next.currentStatus &&
+    stored.currentStatusId === next.currentStatusId &&
+    stored.origin === next.origin &&
+    stored.destination === next.destination &&
+    JSON.stringify(stored.events) === JSON.stringify(next.events)
+  );
+}
+
+function unavailable(
+  carrier: string | null,
+  trackingNumber: string | null,
+  reason: Extract<ShipmentCarrierTracking, { available: false }>['reason'],
+  message: string,
+): ShipmentCarrierTracking {
+  return { available: false, carrier, trackingNumber, reason, message };
+}
 
 /**
  * Filas del panel de Envíos. El envío se aplana a lo que la tabla necesita: la guía y la
@@ -9,7 +78,10 @@ import { ShipmentsRepository } from './shipments.repository.js';
  */
 @Injectable()
 export class ShipmentsService {
-  constructor(private readonly shipments: ShipmentsRepository) {}
+  constructor(
+    private readonly shipments: ShipmentsRepository,
+    private readonly coordinadora: CoordinadoraService,
+  ) {}
 
   async list(query: ShipmentListQuery) {
     const [[rows, total], pending] = await Promise.all([
@@ -104,6 +176,149 @@ export class ShipmentsService {
           }
         : null,
     };
+  }
+
+  /**
+   * Rastreo de la transportadora para la guía del envío, con snapshot en `shipment_tracking`.
+   *
+   * Mientras el envío está en tránsito se consulta al abrir el modal si el snapshot tiene más de
+   * `TRACKING_TTL_MS`; en estado final se devuelve el snapshot sin consultar, salvo `refresh`. Cada
+   * consulta exitosa actualiza `checked_at`, pero el snapshot solo se reescribe cuando el estado o
+   * los eventos cambian de verdad (`changed_at`). Si la API falla y hay snapshot, se devuelve el
+   * último guardado con un aviso. Una transportadora sin integración, un envío sin guía o una guía
+   * que el proveedor no reconoce devuelven `available: false` con el motivo.
+   */
+  async tracking(operationId: number, refresh = false): Promise<ShipmentCarrierTracking> {
+    const operation = await this.shipments.trackingTarget(operationId);
+    if (!operation) throw new NotFoundException('El envío no existe.');
+
+    const carrier = operation.shipment?.carrier ?? null;
+    const trackingNumber = operation.shipment?.trackingNumber?.trim() || null;
+    if (!carrier) {
+      return unavailable(
+        carrier,
+        trackingNumber,
+        'NO_SHIPMENT',
+        'El envío todavía no tiene transportadora.',
+      );
+    }
+    if (isUntrackedDispatch(carrier)) {
+      return unavailable(
+        carrier,
+        trackingNumber,
+        'UNSUPPORTED_CARRIER',
+        `${carrier} no tiene número de guía ni rastreo con transportadora.`,
+      );
+    }
+    if (!trackingNumber) {
+      return unavailable(carrier, null, 'NO_GUIDE', 'El envío todavía no tiene número de guía.');
+    }
+
+    const tracker = this.trackerFor(carrier);
+    if (!tracker) {
+      return unavailable(
+        carrier,
+        trackingNumber,
+        'UNSUPPORTED_CARRIER',
+        `El rastreo automático todavía no está disponible para ${carrier}.`,
+      );
+    }
+
+    const shipment = operation.shipment;
+    if (!shipment)
+      return unavailable(carrier, trackingNumber, 'NO_SHIPMENT', 'El envío no existe.');
+
+    // Un snapshot de otra guía ya no sirve: logística cambió el número y hay que consultar de nuevo.
+    const storedRow = shipment.tracking?.guide === trackingNumber ? shipment.tracking : null;
+    const stored: TrackingSnapshot | null = storedRow
+      ? {
+          guide: storedRow.guide,
+          currentStatus: storedRow.currentStatus,
+          currentStatusId: storedRow.currentStatusId,
+          origin: storedRow.origin,
+          destination: storedRow.destination,
+          events: Array.isArray(storedRow.events)
+            ? (storedRow.events as unknown as CarrierTrackingEvent[])
+            : [],
+        }
+      : null;
+
+    const snapshotResponse = (
+      snapshot: TrackingSnapshot,
+      checkedAt: Date,
+      changedAt: Date,
+      cached: boolean,
+      warning: string | null,
+    ): ShipmentCarrierTracking => ({
+      available: true,
+      carrier,
+      trackingNumber,
+      currentStatus: snapshot.currentStatus,
+      currentStatusId: snapshot.currentStatusId,
+      origin: snapshot.origin,
+      destination: snapshot.destination,
+      events: snapshot.events,
+      checkedAt: checkedAt.toISOString(),
+      changedAt: changedAt.toISOString(),
+      cached,
+      warning,
+    });
+
+    const now = new Date();
+    const fresh =
+      storedRow !== null && now.getTime() - storedRow.checkedAt.getTime() < TRACKING_TTL_MS;
+    const terminal = stored !== null && isTerminalTrackingStatus(stored.currentStatus);
+    if (stored && storedRow && !refresh && (fresh || terminal)) {
+      return snapshotResponse(stored, storedRow.checkedAt, storedRow.changedAt, true, null);
+    }
+
+    let tracking: CarrierTracking | null;
+    try {
+      tracking = await tracker(trackingNumber);
+    } catch (error) {
+      if (stored && storedRow) {
+        return snapshotResponse(
+          stored,
+          storedRow.checkedAt,
+          storedRow.changedAt,
+          true,
+          `No pudimos actualizar el rastreo con ${carrier}; se muestra el último guardado.`,
+        );
+      }
+      throw error;
+    }
+
+    if (!tracking) {
+      return unavailable(
+        carrier,
+        trackingNumber,
+        'NOT_FOUND',
+        `${carrier} no devolvió información de rastreo para la guía ${trackingNumber}.`,
+      );
+    }
+
+    const next: TrackingSnapshot = {
+      guide: trackingNumber,
+      currentStatus: tracking.currentStatus,
+      currentStatusId: tracking.currentStatusId,
+      origin: tracking.origin,
+      destination: tracking.destination,
+      events: tracking.events,
+    };
+    if (stored && storedRow && sameTracking(stored, next)) {
+      await this.shipments.touchTrackingCheckedAt(shipment.id, now);
+      return snapshotResponse(next, now, storedRow.changedAt, false, null);
+    }
+    await this.shipments.saveTrackingSnapshot(shipment.id, next, now);
+    return snapshotResponse(next, now, now, false, null);
+  }
+
+  /** Proveedor de rastreo según la transportadora; FedEx y las demás se suman aquí. */
+  private trackerFor(carrier: string): ((guide: string) => Promise<CarrierTracking | null>) | null {
+    if (normalizeCarrierName(carrier) === 'coordinadora') {
+      return (guide) => this.coordinadora.trackGuide(guide);
+    }
+    return null;
   }
 
   async addNote(operationId: number, note: string, createdByUserId: string) {

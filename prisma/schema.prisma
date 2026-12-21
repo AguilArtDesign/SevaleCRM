@@ -749,17 +749,44 @@ model Shipment {
   carrier        String?             @db.VarChar(191)
   trackingNumber String?             @map("tracking_number") @db.VarChar(191)
   status         String?             @db.VarChar(100)
-  /** Última vez que logística notificó al cliente desde el panel; la acción se deshabilita después. */
+  /**
+   * Última vez que logística notificó al cliente desde el panel; la acción se deshabilita después.
+   */
   notifiedAt     DateTime?           @map("notified_at")
   createdAt      DateTime            @default(now()) @map("created_at")
   updatedAt      DateTime            @updatedAt @map("updated_at")
   operation      OrderOperation      @relation(fields: [operationId], references: [id], onDelete: Cascade)
   events         ShipmentEvent[]
   storeSyncs     ShipmentStoreSync[]
+  tracking       ShipmentTracking?
 
   @@index([trackingNumber])
   @@index([status])
   @@map("shipments")
+}
+
+/// Último rastreo conocido de la guía, guardado para no consultar la transportadora cada vez que se
+/// abre el modal de Novedades. Una fila por envío; se borra con el envío.
+model ShipmentTracking {
+  id              Int      @id @default(autoincrement())
+  shipmentId      Int      @unique @map("shipment_id")
+  /// Guía a la que corresponde el snapshot; si el envío cambia de guía, deja de aplicar.
+  guide           String   @db.VarChar(191)
+  currentStatus   String?  @map("current_status") @db.VarChar(191)
+  currentStatusId Int?     @map("current_status_id")
+  origin          String?  @db.VarChar(191)
+  destination     String?  @db.VarChar(191)
+  /// Eventos normalizados (`STATUS` y `NOVEDAD`) tal como los entrega el proveedor.
+  events          Json
+  /// Última consulta exitosa a la transportadora; base de la vigencia del snapshot.
+  checkedAt       DateTime @map("checked_at")
+  /// Última vez que el rastreo cambió de verdad respecto al snapshot anterior.
+  changedAt       DateTime @map("changed_at")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  shipment        Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+
+  @@map("shipment_tracking")
 }
 
 model ShipmentStoreSync {

@@ -843,6 +843,13 @@ export const shipmentListQuerySchema = z
     }
   });
 
+/** Consulta del rastreo de un envío. `refresh` obliga a ignorar el snapshot y consultar la API. */
+export const shipmentTrackingQuerySchema = z
+  .object({
+    refresh: z.enum(['true', 'false']).default('false'),
+  })
+  .strict();
+
 /**
  * Comentario sobre un envío. Lleva solo el texto: el estado lo mueve asignar el envío, que es lo que
  * dispara la sincronización con la tienda, y dejar ese cambio aquí sería una segunda puerta a la

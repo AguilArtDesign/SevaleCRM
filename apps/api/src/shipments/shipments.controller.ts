@@ -12,6 +12,7 @@ import {
   orderOperationIdSchema,
   shipmentListQuerySchema,
   shipmentNoteSchema,
+  shipmentTrackingQuerySchema,
 } from '@sevale/validation';
 import type { ZodType } from 'zod';
 import type { AuthenticatedRequest } from '../auth/auth.guard.js';
@@ -50,6 +51,16 @@ export class ShipmentsController {
   @Get(':operationId')
   history(@Param('operationId') operationId: string) {
     return this.shipments.history(parseInput(orderOperationIdSchema, operationId));
+  }
+
+  /** Rastreo de la transportadora por la guía del envío; se pide junto con el historial. */
+  @Get(':operationId/tracking')
+  tracking(@Param('operationId') operationId: string, @Query() query: unknown) {
+    const { refresh } = parseInput(shipmentTrackingQuerySchema, query);
+    return this.shipments.tracking(
+      parseInput(orderOperationIdSchema, operationId),
+      refresh === 'true',
+    );
   }
 
   /**

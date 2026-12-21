@@ -473,6 +473,29 @@ export function integrationPost(
   );
 }
 
+/**
+ * POST con cuerpo `application/x-www-form-urlencoded`. Lo exige el OAuth de Coordinadora
+ * (`grant_type=client_credentials`), que no acepta JSON.
+ */
+export function integrationPostForm(
+  url: URL,
+  headers: HeadersInit,
+  body: Record<string, string>,
+  integration: string,
+  options?: IntegrationRequestOptions,
+): Promise<unknown> {
+  return integrationRequest(
+    url,
+    integration,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', ...headers },
+      body: new URLSearchParams(body).toString(),
+    },
+    options,
+  );
+}
+
 export function integrationPut(
   url: URL,
   headers: HeadersInit,

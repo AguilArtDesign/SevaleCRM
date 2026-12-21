@@ -8,6 +8,8 @@ import { WooCommerceService } from './woocommerce/woocommerce.service.js';
 import { IntegrationTokenRepository } from './integration-token.repository.js';
 import { PuntosColombiaService } from './puntos-colombia/puntos-colombia.service.js';
 import { PuntosColombiaTokenService } from './puntos-colombia/puntos-colombia-token.service.js';
+import { CoordinadoraTokenService } from './coordinadora/coordinadora-token.service.js';
+import { CoordinadoraService } from './coordinadora/coordinadora.service.js';
 import { N8nApiKeyGuard } from './n8n/n8n-api-key.guard.js';
 import { SiigoWebhookController } from './n8n/siigo-webhook.controller.js';
 import { SiigoWebhookRepository } from './n8n/siigo-webhook.repository.js';
@@ -26,6 +28,8 @@ import { RealtimeModule } from '../realtime/realtime.module.js';
     IntegrationTokenRepository,
     PuntosColombiaTokenService,
     PuntosColombiaService,
+    CoordinadoraTokenService,
+    CoordinadoraService,
     N8nApiKeyGuard,
     SiigoWebhookRepository,
     SiigoWebhookService,
@@ -36,6 +40,8 @@ import { RealtimeModule } from '../realtime/realtime.module.js';
     ExchangeRateService,
     WooCommerceService,
     PuntosColombiaService,
+    CoordinadoraTokenService,
+    CoordinadoraService,
   ],
 })
 export class IntegrationsModule {}

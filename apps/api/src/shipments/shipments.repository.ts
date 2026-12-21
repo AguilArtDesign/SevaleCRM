@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { INTERNAL_DISPATCH_CARRIER, LOCAL_DISPATCH_CARRIER } from '@sevale/shared';
 import type { ShipmentListQuery } from '@sevale/validation';
+import type { CarrierTrackingEvent } from '../common/carrier-tracking.js';
 import { PrismaService } from '../database/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 
@@ -121,6 +122,73 @@ export class ShipmentsRepository {
         page: 1,
         pageSize: 20,
       }),
+    });
+  }
+
+  /** Transportadora, guía y snapshot de rastreo del envío, sin la bitácora. */
+  trackingTarget(operationId: number) {
+    return this.prisma.orderOperation.findFirst({
+      where: { id: operationId, deletedAt: null },
+      select: {
+        id: true,
+        shipment: {
+          select: {
+            id: true,
+            carrier: true,
+            trackingNumber: true,
+            tracking: {
+              select: {
+                guide: true,
+                currentStatus: true,
+                currentStatusId: true,
+                origin: true,
+                destination: true,
+                events: true,
+                checkedAt: true,
+                changedAt: true,
+              },
+            },
+          },
+        },
+      },
+    });
+  }
+
+  /** Guarda un rastreo nuevo o que cambió: actualiza el snapshot y las dos fechas a la vez. */
+  saveTrackingSnapshot(
+    shipmentId: number,
+    snapshot: {
+      guide: string;
+      currentStatus: string | null;
+      currentStatusId: number | null;
+      origin: string | null;
+      destination: string | null;
+      events: CarrierTrackingEvent[];
+    },
+    checkedAt: Date,
+  ) {
+    const data = {
+      guide: snapshot.guide,
+      currentStatus: snapshot.currentStatus,
+      currentStatusId: snapshot.currentStatusId,
+      origin: snapshot.origin,
+      destination: snapshot.destination,
+      events: snapshot.events as unknown as Prisma.InputJsonValue,
+      checkedAt,
+      changedAt: checkedAt,
+    };
+    return this.prisma.shipmentTracking.upsert({
+      where: { shipmentId },
+      create: { shipmentId, ...data },
+      update: data,
+    });
+  }
+
+  /** La consulta no trajo cambios: solo se registra que se volvió a consultar. */
+  touchTrackingCheckedAt(shipmentId: number, checkedAt: Date) {
+    return this.prisma.shipmentTracking.update({
+      where: { shipmentId },
+      data: { checkedAt },
     });
   }
 

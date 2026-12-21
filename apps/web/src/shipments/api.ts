@@ -79,6 +79,46 @@ export type ShipmentHistory = {
   } | null;
 };
 
+/** Evento devuelto por la transportadora (`estado` o `novedad` de Coordinadora). */
+export type ShipmentTrackingEvent = {
+  id: string;
+  kind: 'STATUS' | 'NOVEDAD';
+  description: string;
+  occurredAt: string | null;
+};
+
+/**
+ * Rastreo de la transportadora por la guía del envío. `available: false` no es un error: dice por
+ * qué no hay rastreo (sin guía, transportadora sin integración o guía no encontrada) y el modal
+ * conserva la bitácora de logística.
+ */
+export type ShipmentCarrierTracking =
+  | {
+      available: true;
+      carrier: string;
+      trackingNumber: string;
+      currentStatus: string | null;
+      currentStatusId: number | null;
+      origin: string | null;
+      destination: string | null;
+      events: ShipmentTrackingEvent[];
+      /** Última consulta exitosa a la transportadora. */
+      checkedAt: string;
+      /** Última vez que el rastreo cambió de verdad. */
+      changedAt: string;
+      /** true si la respuesta salió del snapshot sin consultar la API. */
+      cached: boolean;
+      /** Aviso cuando se intentó actualizar y se devolvió el último snapshot guardado. */
+      warning: string | null;
+    }
+  | {
+      available: false;
+      carrier: string | null;
+      trackingNumber: string | null;
+      reason: 'NO_SHIPMENT' | 'NO_GUIDE' | 'UNSUPPORTED_CARRIER' | 'NOT_FOUND';
+      message: string;
+    };
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${apiUrl}${path}`, {
     ...init,
@@ -112,6 +152,10 @@ export const shipmentsApi = {
     return request<ShipmentsResponse>(`/api/shipments?${query}`);
   },
   history: (operationId: number) => request<ShipmentHistory>(`/api/shipments/${operationId}`),
+  tracking: (operationId: number, refresh = false) =>
+    request<ShipmentCarrierTracking>(
+      `/api/shipments/${operationId}/tracking${refresh ? '?refresh=true' : ''}`,
+    ),
   addNote: (operationId: number, note: string) =>
     request<ShipmentEventRecord>(`/api/shipments/${operationId}/events`, {
       method: 'POST',
