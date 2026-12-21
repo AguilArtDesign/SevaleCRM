@@ -1160,6 +1160,13 @@ export const siigoProductUpdateSchema = z
       .number()
       .int()
       .transform((stock) => Math.max(stock, 0)),
+    // Suma de la bodega principal (PALI 177 + SERATUS 178): es el stock que n8n sincroniza con
+    // WooCommerce y el único que cuenta para el CRM. `siigo_stock` trae el total de todas las
+    // bodegas. Igual que `siigo_stock`, una cantidad negativa se normaliza a 0.
+    siigo_stock_bodega: z
+      .number()
+      .int()
+      .transform((stock) => Math.max(stock, 0)),
     // Opcional para que un n8n sin desplegar siga funcionando; si se omite, el snapshot se conserva.
     siigo_warehouses: z.array(siigoWarehouseSchema).max(100).optional(),
     woo_sync: wooSyncResultSchema.optional(),

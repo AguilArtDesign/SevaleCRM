@@ -54,7 +54,8 @@ const validPayload = {
   sku,
   siigo_price_cop: 95000,
   siigo_price_usd: 24.5,
-  siigo_stock: 7,
+  siigo_stock: 12,
+  siigo_stock_bodega: 7,
 };
 
 try {
@@ -172,6 +173,25 @@ try {
     'Precio con tipo incorrecto',
   );
   expectStatus(
+    await post({ ...validPayload, siigo_stock_bodega: 7.5 }, `Bearer ${apiKey}`),
+    400,
+    'Stock de bodega decimal',
+  );
+  expectStatus(
+    await post(
+      {
+        siigo_id: siigoId,
+        sku,
+        siigo_price_cop: 95000,
+        siigo_price_usd: 24.5,
+        siigo_stock: 7,
+      },
+      `Bearer ${apiKey}`,
+    ),
+    400,
+    'Payload sin siigo_stock_bodega',
+  );
+  expectStatus(
     await post({ ...validPayload, siigo_id: randomUUID() }, `Bearer ${apiKey}`),
     404,
     'Producto no vinculado',
@@ -235,6 +255,7 @@ try {
     siigo_price_cop: 100000,
     siigo_price_usd: 25,
     siigo_stock: 8,
+    siigo_stock_bodega: 8,
     woo_sync: {
       success: true,
       store: 'SERATUS',
@@ -348,14 +369,16 @@ try {
     throw new Error('El fallo WooCommerce alteró datos confirmados o la última sincronización.');
   }
 
-  // Bodegas: el desglose alimenta el stock, que cuenta solo la bodega principal (PALI + SERATUS).
-  // Sin `siigo_warehouses`, `siigo_stock` sigue siendo el respaldo.
+  // Bodegas: `siigo_stock_bodega` es la suma de la bodega principal (PALI 177 + SERATUS 178) y el
+  // único stock que cuenta para el CRM; `siigo_stock` trae el total de todas las bodegas y se
+  // ignora. `siigo_warehouses` alimenta solo el desglose que se guarda para el popover.
   const warehouseBase = {
     siigo_id: matchingPayload.siigo_id,
     sku: matchingPayload.sku,
     siigo_price_cop: matchingPayload.siigo_price_cop,
     siigo_price_usd: matchingPayload.siigo_price_usd,
-    siigo_stock: matchingPayload.siigo_stock,
+    siigo_stock: 30,
+    siigo_stock_bodega: 9,
   };
 
   expectStatus(
@@ -398,7 +421,8 @@ try {
     };
   };
   if (
-    // Bodega = PALI 4 + SERATUS 5 = 9; quedan fuera Sin asignar, Portal 80 y la bodega desconocida.
+    // Bodega = PALI 4 + SERATUS 5 = 9 según `siigo_stock_bodega`; el `siigo_stock` total (30) se
+    // ignora. En el desglose quedan fuera Sin asignar y las cantidades no positivas.
     warehouseUpdate.product.siigoStock !== 9 ||
     // La tienda todavía tiene 8: el stock nuevo la deja desactualizada.
     warehouseUpdate.product.syncStatus !== 'OUT_OF_SYNC' ||
@@ -456,12 +480,12 @@ try {
   }
 
   const preservedResponse = await post(warehouseBase, `Bearer ${apiKey}`);
-  expectStatus(preservedResponse, 200, 'Actualización sin bodegas');
+  expectStatus(preservedResponse, 200, 'Actualización sin desglose de bodegas');
   const preserved = (await preservedResponse.json()) as {
     product: { siigoStock: number; syncStatus: string };
   };
-  if (preserved.product.siigoStock !== 8 || preserved.product.syncStatus !== 'SYNCED') {
-    throw new Error('Omitir siigo_warehouses no usó siigo_stock como respaldo.');
+  if (preserved.product.siigoStock !== 9 || preserved.product.syncStatus !== 'OUT_OF_SYNC') {
+    throw new Error('Omitir siigo_warehouses cambió el stock calculado desde siigo_stock_bodega.');
   }
   const preservedProduct = await prisma.product.findUniqueOrThrow({ where: { id: product.id } });
   const preservedWarehouses = preservedProduct.siigoWarehouses as
@@ -492,9 +516,12 @@ try {
   if (
     !Array.isArray(cleared.product.siigoWarehouses) ||
     cleared.product.siigoWarehouses.length !== 0 ||
-    cleared.product.siigoStock !== 0
+    // El stock sigue saliendo de `siigo_stock_bodega`, no del desglose.
+    cleared.product.siigoStock !== 9
   ) {
-    throw new Error('Una lista vacía de bodegas no limpió el snapshot o no dejó el stock en 0.');
+    throw new Error(
+      'Una lista vacía de bodegas no limpió el snapshot o alteró el stock de la bodega principal.',
+    );
   }
   const clearedProduct = await prisma.product.findUniqueOrThrow({ where: { id: product.id } });
   if (
@@ -522,7 +549,7 @@ try {
   if (
     !Array.isArray(negative.product.siigoWarehouses) ||
     negative.product.siigoWarehouses.length !== 0 ||
-    negative.product.siigoStock !== 0
+    negative.product.siigoStock !== 9
   ) {
     throw new Error('Las cantidades negativas se mostraron en el desglose de bodegas.');
   }
@@ -552,29 +579,42 @@ try {
   if (
     !Array.isArray(afterInvalid.siigoWarehouses) ||
     afterInvalid.siigoWarehouses.length !== 0 ||
-    afterInvalid.siigoStock !== 0
+    afterInvalid.siigoStock !== 9
   ) {
     throw new Error('Un payload inválido de bodegas modificó el snapshot o el stock.');
   }
 
-  // Siigo usa -1 en `available_quantity` cuando no hay asignación: el webhook lo normaliza a 0 en
-  // vez de rechazar la actualización completa del producto.
-  const negativeStockResponse = await post(
+  // `siigo_stock` negativo se acepta pero no afecta el stock: ese valor ya no se usa.
+  const negativeTotalResponse = await post(
     { ...warehouseBase, siigo_stock: -1 },
     `Bearer ${apiKey}`,
   );
-  expectStatus(negativeStockResponse, 200, 'Stock negativo normalizado');
+  expectStatus(negativeTotalResponse, 200, 'Total de Siigo negativo aceptado');
+  const negativeTotal = (await negativeTotalResponse.json()) as {
+    product: { siigoStock: number };
+  };
+  if (negativeTotal.product.siigoStock !== 9) {
+    throw new Error('El total negativo de Siigo alteró el stock de la bodega principal.');
+  }
+
+  // Siigo usa -1 en `available_quantity` cuando no hay asignación: un `siigo_stock_bodega`
+  // negativo se normaliza a 0 en vez de rechazar la actualización completa del producto.
+  const negativeStockResponse = await post(
+    { ...warehouseBase, siigo_stock_bodega: -1 },
+    `Bearer ${apiKey}`,
+  );
+  expectStatus(negativeStockResponse, 200, 'Stock de bodega negativo normalizado');
   const negativeStock = (await negativeStockResponse.json()) as {
     product: { siigoStock: number };
   };
   if (negativeStock.product.siigoStock !== 0) {
-    throw new Error('El stock negativo no se normalizó a 0.');
+    throw new Error('El stock de bodega negativo no se normalizó a 0.');
   }
   const storedNegativeStock = await prisma.product.findUniqueOrThrow({
     where: { id: product.id },
   });
   if (storedNegativeStock.siigoStock !== 0) {
-    throw new Error('La base de datos guardó un stock negativo.');
+    throw new Error('La base de datos guardó un stock de bodega negativo.');
   }
 
   process.stdout.write(

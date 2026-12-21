@@ -1,5 +1,4 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { principalWarehouseStock } from '@sevale/shared';
 import type { SiigoProductLookupQuery, SiigoProductUpdateInput } from '@sevale/validation';
 import { displayWarehouses, parseWarehouseSnapshot } from '../../common/product-warehouses.js';
 import type { Product, SyncStatus } from '../../generated/prisma/client.js';
@@ -111,17 +110,15 @@ export class SiigoWebhookService {
 
     const siigoPriceMxn = input.siigo_price_mxn ?? decimalOrNull(previous.siigoPriceMxn);
     const siigoPriceEur = input.siigo_price_eur ?? decimalOrNull(previous.siigoPriceEur);
-    // El payload de n8n no cambia: llega el total de Siigo en `siigo_stock` y el desglose en
-    // `siigo_warehouses`. El CRM cuenta solo la bodega principal (PALI + SERATUS). Si el flujo
-    // todavía no envía el desglose, se conserva el `siigo_stock` recibido como respaldo.
+    // `siigo_stock_bodega` es la suma de la bodega principal (PALI 177 + SERATUS 178), el mismo
+    // valor que n8n envía a WooCommerce; es el único stock que cuenta para el CRM. `siigo_stock`
+    // trae el total de todas las bodegas y ya no se usa. El desglose de `siigo_warehouses` sigue
+    // guardándose para el popover, pero no recalcula el stock.
     const parsedWarehouses =
       input.siigo_warehouses !== undefined
         ? parseWarehouseSnapshot(input.siigo_warehouses)
         : undefined;
-    const siigoStock =
-      parsedWarehouses !== undefined && parsedWarehouses !== null
-        ? principalWarehouseStock(parsedWarehouses)
-        : input.siigo_stock;
+    const siigoStock = input.siigo_stock_bodega;
     const syncStatus = calculateSyncStatus(
       input,
       previous,

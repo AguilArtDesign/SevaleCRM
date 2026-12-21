@@ -114,7 +114,7 @@ de n8n»). Ambos escritores deben mantener el mismo formato.
 
 ### Bodegas del stock
 
-La columna Stock muestra `siigoStock`, que es **solo lo que hay en la bodega principal**: PALI (`177`) + SERATUS (`178`), agrupadas como **Bodega**. El resto de bodegas —**Sin asignar** (`-1`), Sabaneta (`188`), Portal 80 (`185`), Salitre Plaza (`193`) y cualquier otra— no suma para el stock del panel, el estado **Agotado**, los pedidos ni la sincronización con WooCommerce. El valor se calcula en el CRM con `principalWarehouseStock` de `@sevale/shared` a partir de `warehouses` de Siigo: al vincular o actualizar un producto, al usar **Actualizar desde Siigo** o **Actualizar todo el inventario** y en el webhook de n8n (que reenvía `siigo_warehouses` sin cambiar su contrato). Si el proveedor no envía un desglose reconocible, se conserva como respaldo `available_quantity` de Siigo (o `siigo_stock` en el webhook).
+La columna Stock muestra `siigoStock`, que es **solo lo que hay en la bodega principal**: PALI (`177`) + SERATUS (`178`), agrupadas como **Bodega**. El resto de bodegas —**Sin asignar** (`-1`), Sabaneta (`188`), Portal 80 (`185`), Salitre Plaza (`193`) y cualquier otra— no suma para el stock del panel, el estado **Agotado**, los pedidos ni la sincronización con WooCommerce. El valor se calcula en el CRM con `principalWarehouseStock` de `@sevale/shared` a partir de `warehouses` de Siigo al vincular o actualizar un producto y al usar **Actualizar desde Siigo** o **Actualizar todo el inventario**. En el webhook de n8n el CRM usa directamente `siigo_stock_bodega` —la suma de PALI y SERATUS que n8n sincroniza con WooCommerce— y `siigo_warehouses` solo actualiza el desglose. Si el proveedor no envía un desglose reconocible, se conserva como respaldo `available_quantity` de Siigo.
 
 Junto al stock, un icono de cubos abre un popover con el desglose por bodega que devuelve Siigo en `warehouses`. Solo se listan bodegas con `quantity > 0`; la bodega `-1` se muestra como **Sin asignar**. El popover separa **Disponible** (la fila **Bodega** con las unidades de la bodega principal), **Total en Siigo** (las demás bodegas con unidades) y, tras el divisor, **Disponibles** y **Total** (suma de todas las bodegas de Siigo). El popover lee el snapshot guardado en `products.siigo_warehouses` y su fecha en `siigo_warehouses_updated_at`. Solo si el producto todavía no tiene desglose (`null`) se consulta Siigo la primera vez mediante `POST /api/products/:id/warehouses/refresh`, que lo persiste; las lecturas siguientes salen de la base. La consulta inicial no modifica `siigo_stock`, `sync_status`, `last_check_at`, `last_sync_at` ni los precios, y conserva `updated_at` para no reordenar la tabla.
 
@@ -122,7 +122,7 @@ Los nombres visibles salen del glosario `apps/api/src/common/warehouse-catalog.t
 
 El JSON guarda únicamente `{ id, name, quantity }` con `quantity > 0`. Si Siigo devuelve una cantidad negativa (por ejemplo, `-1` en «Sin asignar»), el CRM la normaliza a 0 y la descarta: una cantidad negativa no es una existencia válida y no debe romper la actualización. `null` significa que nunca se consultó o que Siigo no envió una lista reconocible; `[]` significa que Siigo respondió una lista válida sin existencias. Esa distinción evita borrar un snapshot útil cuando el proveedor omite el campo. El endpoint responde `502 SIIGO_WAREHOUSES_UNAVAILABLE` en ese caso; si el producto ya no existe en Siigo, `404 PRODUCT_NOT_FOUND_IN_SIIGO`.
 
-El snapshot también se actualiza al vincular/actualizar un producto desde Siigo, al usar **Actualizar desde Siigo** y desde el webhook de n8n. El desglose ya no es solo informativo: de él se calcula el stock de la bodega principal. No se envía a WooCommerce ni se exporta. Los productos que ya tenían snapshot se recalculan una vez con `npm run backfill:warehouse-stock` (admite `--dry-run`), que actualiza `siigo_stock` y recalcula `sync_status` contra WooCommerce sin tocar las tiendas; los productos sin snapshot se corrigen en su próxima actualización desde Siigo o n8n.
+El snapshot también se actualiza al vincular/actualizar un producto desde Siigo, al usar **Actualizar desde Siigo** y desde el webhook de n8n. El desglose se usa para calcular el stock de la bodega principal cuando se consulta Siigo, y para mostrarlo en el popover; en el webhook de n8n el stock sale de `siigo_stock_bodega`. No se envía a WooCommerce ni se exporta. Los productos que ya tenían snapshot se recalculan una vez con `npm run backfill:warehouse-stock` (admite `--dry-run`), que actualiza `siigo_stock` y recalcula `sync_status` contra WooCommerce sin tocar las tiendas; los productos sin snapshot se corrigen en su próxima actualización desde Siigo o n8n.
 
 ### Actualizar desde Siigo
 
@@ -284,6 +284,7 @@ El payload aceptado es estricto y normalizado:
   "siigo_price_mxn": 847,
   "siigo_price_eur": 45,
   "siigo_stock": 116,
+  "siigo_stock_bodega": 114,
   "siigo_warehouses": [
     { "id": -1, "quantity": 2 },
     { "id": 178, "quantity": 114 }
@@ -295,18 +296,18 @@ El payload aceptado es estricto y normalizado:
     "price_usd": 30,
     "price_mxn": 847,
     "price_eur": 45,
-    "stock": 116
+    "stock": 114
   }
 }
 ```
 
-`siigo_price_mxn`, `siigo_price_eur`, `price_mxn`, `price_eur` y `siigo_warehouses` son **opcionales**: un n8n que todavía no los envía sigue funcionando y el producto conserva lo que ya tenía guardado en esas columnas. `siigo_stock` admite valores negativos y los normaliza a 0, porque Siigo usa `-1` como «Sin asignar». El resto del contrato es estricto y una clave desconocida devuelve `400`.
+`siigo_price_mxn`, `siigo_price_eur`, `price_mxn`, `price_eur` y `siigo_warehouses` son **opcionales**: un n8n que todavía no los envía sigue funcionando y el producto conserva lo que ya tenía guardado en esas columnas. `siigo_stock_bodega` es **obligatorio**: es la suma de la bodega principal (PALI `177` + SERATUS `178`) y el stock que n8n sincroniza con WooCommerce; es el único valor que el CRM guarda en `siigoStock`. `siigo_stock` sigue siendo obligatorio en el payload, pero trae el total de todas las bodegas y el CRM lo ignora. Ambos admiten valores negativos y los normalizan a 0, porque Siigo usa `-1` como «Sin asignar». El resto del contrato es estricto y una clave desconocida devuelve `400`.
 
-`siigo_warehouses` acepta `id` y `quantity` por bodega; `name` es **opcional** y solo se usa como respaldo si el id todavía no está en el glosario del CRM. `id: -1` es válido para «Sin asignar», `quantity` debe ser un entero, los valores negativos se normalizan a 0 y los ceros se descartan al guardar. Si el campo se omite, el snapshot anterior se conserva y se usa `siigo_stock` como respaldo; si se envía `[]`, se limpia y el stock queda en 0. Cuando llega `siigo_warehouses`, el CRM ignora `siigo_stock` para el cálculo y guarda solo la suma de PALI (`177`) y SERATUS (`178`); el resto de bodegas queda únicamente en el snapshot. El flujo de n8n vive fuera de este repositorio y debe reenviar `products[].warehouses` de Siigo con esos ids y cantidades.
+`siigo_warehouses` acepta `id` y `quantity` por bodega; `name` es **opcional** y solo se usa como respaldo si el id todavía no está en el glosario del CRM. `id: -1` es válido para «Sin asignar», `quantity` debe ser un entero, los valores negativos se normalizan a 0 y los ceros se descartan al guardar. Si el campo se omite, el snapshot anterior se conserva; si se envía `[]`, se limpia. El desglose alimenta únicamente el popover y no recalcula el stock: el resto de bodegas queda solo en el snapshot. El flujo de n8n vive fuera de este repositorio y debe reenviar `products[].warehouses` de Siigo con esos ids y cantidades.
 
 El nodo de n8n que actualiza productos en WooCommerce envía también la meta de precios descrita en «Monedas del producto»: `yay_currency_custom_fixed_prices`, con el mismo criterio de omitir MXN/EUR cuando no hay dato. `_regular_price_wmcp` ya no se escribe ni se lee: era la clave serializada del plugin anterior.
 
-La API busca el enlace por `siigo_id`, comprueba que el SKU coincida, actualiza los precios de Siigo y el stock —calculado desde la bodega principal cuando llega `siigo_warehouses`—, registra `last_check_at` y recalcula `sync_status` comparando las cuatro monedas y el stock contra los valores WooCommerce almacenados. Si el payload trae `siigo_warehouses`, también actualiza el snapshot; el stock y el estado se recalculan con el desglose nuevo, pero no se crean notificaciones y no se toca WooCommerce. La respuesta incluye el producto normalizado (con `siigoWarehouses` usando los nombres visibles del glosario y `siigoWarehousesUpdatedAt`) y los cambios reales detectados. No se modifican las tiendas externas.
+La API busca el enlace por `siigo_id`, comprueba que el SKU coincida, actualiza los precios de Siigo y el stock —tomado de `siigo_stock_bodega`—, registra `last_check_at` y recalcula `sync_status` comparando las cuatro monedas y el stock contra los valores WooCommerce almacenados. Si el payload trae `siigo_warehouses`, también actualiza el snapshot; no se crean notificaciones y no se toca WooCommerce. La respuesta incluye el producto normalizado (con `siigoWarehouses` usando los nombres visibles del glosario y `siigoWarehousesUpdatedAt`) y los cambios reales detectados. No se modifican las tiendas externas.
 
 `N8N_API_KEY` debe existir solo en el entorno del backend y en la credencial correspondiente de n8n. Este endpoint no utiliza sesiones de usuario.
 
