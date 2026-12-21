@@ -47,18 +47,36 @@ function isTerminalTrackingStatus(status: string | null): boolean {
   return status !== null && TERMINAL_TRACKING_STATUSES.has(normalizeCarrierName(status));
 }
 
+/**
+ * Firma estable de los eventos para comparar el snapshot. No basta `JSON.stringify` del arreglo:
+ * MySQL normaliza las columnas JSON y reordena las claves de cada objeto, así que dos rastreos
+ * idénticos podrían serializarse distinto. Se toman solo los campos conocidos en orden fijo.
+ */
+function eventsSignature(value: unknown): string | null {
+  if (!Array.isArray(value)) return null;
+  return JSON.stringify(
+    value.map((entry) => {
+      if (typeof entry !== 'object' || entry === null) return null;
+      const event = entry as Record<string, unknown>;
+      return [event.id, event.kind, event.description, event.occurredAt];
+    }),
+  );
+}
+
 /** ¿El rastreo recién consultado es igual al snapshot guardado? */
 function sameTracking(
   stored: Omit<TrackingSnapshot, 'events'> & { events: unknown },
   next: TrackingSnapshot,
 ): boolean {
+  const storedEvents = eventsSignature(stored.events);
   return (
     stored.guide === next.guide &&
     stored.currentStatus === next.currentStatus &&
     stored.currentStatusId === next.currentStatusId &&
     stored.origin === next.origin &&
     stored.destination === next.destination &&
-    JSON.stringify(stored.events) === JSON.stringify(next.events)
+    storedEvents !== null &&
+    storedEvents === eventsSignature(next.events)
   );
 }
 
