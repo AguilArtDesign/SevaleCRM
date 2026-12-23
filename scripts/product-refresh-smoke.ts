@@ -72,6 +72,16 @@ const upstream = createServer((request, response) => {
   if (!sku) return send(request, response, { results: [] });
 
   if (sku === 'REFRESH-NOTFOUND') return send(request, response, { results: [] });
+  if (sku === 'REFRESH-FLAKY') {
+    // Primer intento con el 500 sin cuerpo que Siigo devuelve de forma intermitente al catálogo.
+    if ((externalRequests.get(sku) ?? 0) === 1) {
+      request.resume();
+      response.writeHead(500, { 'content-type': 'application/json' });
+      response.end();
+      return;
+    }
+    return send(request, response, { results: [siigoProduct(sku)] });
+  }
   if (sku === 'REFRESH-MISSING-PRICES') {
     return send(request, response, { results: [siigoProduct(sku, { missingCop: true })] });
   }
@@ -332,6 +342,22 @@ try {
   }
   if ((await prisma.notification.count({ where: { productId: matchProduct.id } })) !== 0) {
     throw new Error('La actualización manual creó una notificación persistente.');
+  }
+
+  const flakyProduct = await createProduct('REFRESH-FLAKY', { priceEur: 5, stock: 5 });
+  const flakyResponse = await api(
+    `/api/products/${flakyProduct.id}/refresh-from-siigo`,
+    adminCookie,
+    { method: 'POST' },
+  );
+  expectStatus(flakyResponse, 200, 'Actualización tras un 500 transitorio de Siigo');
+  const flakyUpdated = (await flakyResponse.json()) as ProductResponse;
+  if (
+    flakyUpdated.syncStatus !== 'SYNCED' ||
+    flakyUpdated.siigoStock !== 5 ||
+    externalRequests.get('REFRESH-FLAKY') !== 2
+  ) {
+    throw new Error('La actualización del producto no reintentó tras el 500 de Siigo.');
   }
 
   const diffProduct = await createProduct('REFRESH-DIFF', { priceEur: 4, stock: 6 });

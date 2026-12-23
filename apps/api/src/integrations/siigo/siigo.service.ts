@@ -8,6 +8,7 @@ import {
   integrationUrl,
   invalidIntegrationResponse,
   requireIntegrationValue,
+  type IntegrationRequestOptions,
 } from '../integration-http.js';
 import {
   parseWarehouseSnapshot,
@@ -23,6 +24,19 @@ const sellerNameCache = new Map<number, { name: string | null; expiresAt: number
 const SELLER_NAME_PAGE_SIZE = 100;
 /** Techo de páginas al buscar un vendedor: frena el bucle si el proveedor no informa el total. */
 const SELLER_NAME_MAX_PAGES = 20;
+/**
+ * Reintentos de las lecturas a Siigo. El proveedor responde `500` sin cuerpo de forma intermitente
+ * a cualquier consulta —catálogo, facturas, vendedores, clientes, tipos de documento— y un segundo
+ * intento suele bastar. Son GET idempotentes: la espera creciente absorbe el titubeo sin que la
+ * persona que espera en pantalla vea el error y la ventana evita quedar colgado si deja de
+ * responder. Las escrituras (POST/PUT de cotizaciones) no se reintentan a ciegas porque podrían
+ * duplicar el documento.
+ */
+const SIIGO_READ_RETRY_OPTIONS: IntegrationRequestOptions = {
+  retryCount: 4,
+  retryDelayMs: 300,
+  retryWindowMs: 15_000,
+};
 
 export type SiigoProduct = {
   id: string;
@@ -420,7 +434,7 @@ export class SiigoService {
       const url = integrationUrl(baseUrl, 'users');
       url.searchParams.set('page', String(page));
       url.searchParams.set('page_size', String(SELLER_NAME_PAGE_SIZE));
-      const payload = await integrationGet(url, headers, 'Siigo');
+      const payload = await integrationGet(url, headers, 'Siigo', SIIGO_READ_RETRY_OPTIONS);
       if (!isRecord(payload) || !Array.isArray(payload.results)) {
         throw invalidIntegrationResponse('Siigo');
       }
@@ -457,6 +471,7 @@ export class SiigoService {
       url,
       { Authorization: `Bearer ${token}`, 'Partner-Id': partnerId },
       'Siigo',
+      SIIGO_READ_RETRY_OPTIONS,
     );
     if (!isRecord(payload) || !Array.isArray(payload.results)) {
       throw invalidIntegrationResponse('Siigo');
@@ -494,7 +509,13 @@ export class SiigoService {
         // misma página: el trabajo es idempotente y solo se marca interrumpido si el proveedor
         // sigue sin responder tras los reintentos.
         timeoutMs: 30_000,
-        retryCount: 2,
+        // Siigo responde 500 sin cuerpo de forma intermitente al catálogo —incluso a la misma
+        // consulta— y falla en pocas centésimas: los reintentos inmediatos no le daban tiempo a
+        // recuperarse y el barrido se interrumpía en la primera página. La espera creciente, con
+        // una ventana de un minuto para no quedar colgado si no responde, absorbe esas rachas.
+        retryCount: 10,
+        retryDelayMs: 300,
+        retryWindowMs: 60_000,
       },
     );
     if (!isRecord(payload) || !Array.isArray(payload.results)) {
@@ -521,6 +542,7 @@ export class SiigoService {
       url,
       { Authorization: `Bearer ${token}`, 'Partner-Id': partnerId },
       'Siigo',
+      SIIGO_READ_RETRY_OPTIONS,
     );
     if (!isRecord(payload) || !Array.isArray(payload.results)) {
       throw invalidIntegrationResponse('Siigo');
@@ -555,11 +577,13 @@ export class SiigoService {
         })(),
         headers,
         'Siigo',
+        SIIGO_READ_RETRY_OPTIONS,
       ),
       integrationGet(
         integrationUrl(baseUrl, `customers/${encodeURIComponent(input.customerExternalId)}`),
         headers,
         'Siigo',
+        SIIGO_READ_RETRY_OPTIONS,
       ),
     ]);
 

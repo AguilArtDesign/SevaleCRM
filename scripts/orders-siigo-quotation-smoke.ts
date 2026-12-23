@@ -43,6 +43,10 @@ const usersHits: number[] = [];
 const updatedQuotationIds: string[] = [];
 let createdQuotations = 0;
 const trmHits = { usd: 0, mxn: 0, eur: 0 };
+let failUsersPageOnce = false;
+let invoiceHits = 0;
+let transientInvoiceFailures = 1;
+let transientCustomerHits = 0;
 
 const rateByCurrency: Record<string, number> = { usd: 3157.94, mxn: 176.55, eur: 4100.25 };
 
@@ -69,6 +73,12 @@ const server = createServer((request, response) => {
     if (url.pathname.replace(/\/$/, '').endsWith('/v1/users')) {
       const page = Number(url.searchParams.get('page') ?? '1');
       usersHits.push(page);
+      // Siigo devuelve 500 sin cuerpo de forma intermitente: la página falla una vez y el reintento
+      // debe recuperarla sin que la consulta falle.
+      if (failUsersPageOnce && page === 1) {
+        failUsersPageOnce = false;
+        return json(response, 500, {});
+      }
       const all = Array.from({ length: 150 }, (_, index) => ({
         id: 1000 + index,
         first_name: `Vendedor${index}`,
@@ -80,6 +90,36 @@ const server = createServer((request, response) => {
       return json(response, 200, {
         pagination: { page, page_size: 100, total_results: all.length },
         results: all.slice(start, start + 100),
+      });
+    }
+    if (url.pathname.replace(/\/$/, '').endsWith('/v1/invoices')) {
+      invoiceHits += 1;
+      if (transientInvoiceFailures > 0) {
+        transientInvoiceFailures -= 1;
+        return json(response, 500, {});
+      }
+      const name = url.searchParams.get('name') ?? '';
+      return json(response, 200, {
+        pagination: { page: 1, page_size: 10, total_results: 1 },
+        results: [
+          {
+            id: 'invoice-after-retry',
+            name,
+            date: '2026-12-22',
+            seller: 820,
+            total: 150_000,
+            customer: { identification: '904940' },
+            items: [
+              {
+                code: 'SERATUS-SKU',
+                description: 'Producto Seratus',
+                quantity: 1,
+                price: 150_000,
+                total: 150_000,
+              },
+            ],
+          },
+        ],
       });
     }
     if (url.pathname.endsWith('/document-types')) {
@@ -103,6 +143,16 @@ const server = createServer((request, response) => {
     if (url.pathname.endsWith('/customers/customer-siigo-id')) {
       return json(response, 200, {
         id: 'customer-siigo-id',
+        identification: '904940',
+        branch_office: 2,
+        active: true,
+      });
+    }
+    if (url.pathname.endsWith('/customers/customer-transient-id')) {
+      transientCustomerHits += 1;
+      if (transientCustomerHits === 1) return json(response, 500, {});
+      return json(response, 200, {
+        id: 'customer-transient-id',
         identification: '904940',
         branch_office: 2,
         active: true,
@@ -586,6 +636,35 @@ try {
     'No se deben consultar productos en Siigo: el código ya está en el inventario.',
   );
 
+  // La consulta de facturas de Puntos Colombia es un GET idempotente: un 500 transitorio de Siigo
+  // se reintenta y la búsqueda devuelve la factura sin mostrarse como error al comercial.
+  const invoice = await siigo.findInvoiceByName('FV-2-500');
+  assert(
+    invoice?.id === 'invoice-after-retry' && invoiceHits === 2,
+    'La consulta de factura no reintentó tras un 500 transitorio de Siigo.',
+  );
+
+  // Las lecturas previas de una cotización (cliente y tipo de documento) también se reintentan: un
+  // titubeo de Siigo no debe impedir crear la cotización ni provocar un POST duplicado.
+  const transientQuotation = buildQuotation(
+    operation({
+      customer: {
+        ...linkedCustomer,
+        integrations: [{ provider: 'SIIGO', externalId: 'customer-transient-id' }],
+      },
+    }),
+    { seller, exchangeRate: null, exchangeRateDate: null },
+  );
+  assert(transientQuotation.input, 'La cotización con cliente transitorio debería generarse.');
+  const createdBeforeTransient = createdQuotations;
+  const transientReference = await siigo.createQuotation(transientQuotation.input);
+  assert(
+    transientReference.id === 'quotation-external-id' &&
+      transientCustomerHits === 2 &&
+      createdQuotations === createdBeforeTransient + 1,
+    'La cotización no reintentó la lectura del cliente tras un 500 de Siigo.',
+  );
+
   // El nombre de un vendedor que no está en el CRM: Siigo no filtra por id, así que hay que
   // recorrer las páginas hasta encontrarlo. El 999 vive en la segunda.
   const sellerName = await siigo.sellerName(999);
@@ -597,11 +676,13 @@ try {
   // La caché evita repetir la consulta para el mismo vendedor.
   await siigo.sellerName(999);
   assert(usersHits.join(',') === '1,2', 'La segunda consulta debía salir de la caché.');
-  // Un vendedor inexistente recorre todas las páginas y termina en null, sin lanzar.
+  // Un vendedor inexistente recorre todas las páginas y termina en null, sin lanzar. La primera
+  // página falla una vez con un 500 transitorio y el reintento debe recuperarla.
+  failUsersPageOnce = true;
   assert((await siigo.sellerName(777_777)) === null, 'Un vendedor inexistente debe devolver null.');
   assert(
-    usersHits.join(',') === '1,2,1,2',
-    'Debe detenerse al agotar las páginas que informa Siigo.',
+    usersHits.join(',') === '1,2,1,1,2',
+    'Debe reintentar la página fallida y detenerse al agotar las páginas que informa Siigo.',
   );
 
   // Un comprobante configurado por valor necesita convertir el porcentaje al importe de la línea.
@@ -713,7 +794,7 @@ try {
   );
 
   process.stdout.write(
-    'Siigo quotation smoke: fixed document and cost center, SKU codes, per-currency taxes, tax split, per-product coupon, manual price exclusion, shipping line, exchange rate per currency with cache, paginated seller name fallback, open-order rule per WooCommerce status, blocking issues, discount unit, update of an already created quotation, errors and retry checks passed.\n',
+    'Siigo quotation smoke: fixed document and cost center, SKU codes, per-currency taxes, tax split, per-product coupon, manual price exclusion, shipping line, exchange rate per currency with cache, paginated seller name fallback, open-order rule per WooCommerce status, blocking issues, discount unit, update of an already created quotation, errors, transient-500 retries and retry checks passed.\n',
   );
 } finally {
   for (const [key, value] of Object.entries(previousEnvironment)) {

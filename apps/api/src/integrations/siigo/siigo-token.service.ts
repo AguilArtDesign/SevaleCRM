@@ -74,8 +74,15 @@ export class SiigoTokenService {
       { 'Partner-Id': partnerId },
       { username, access_key: accessKey },
       'Siigo',
-      // El cuerpo lleva el usuario y la clave reales del `.env`: no debe quedar escrito en `logs`.
-      { confidential: true },
+      {
+        // El cuerpo lleva el usuario y la clave reales del `.env`: no debe quedar escrito en `logs`.
+        confidential: true,
+        // Renovar el token no crea documentos en Siigo: si el proveedor responde un 500 transitorio
+        // aquí, cualquier operación fallaría aunque el resto estuviera bien. Reintentar es seguro.
+        retryCount: 3,
+        retryDelayMs: 300,
+        retryWindowMs: 10_000,
+      },
     );
     const token = normalizeTokenResponse(payload);
     if (!token) throw invalidIntegrationResponse('Siigo');

@@ -9,6 +9,8 @@ import { SiigoService } from '../apps/api/src/integrations/siigo/siigo.service.j
 
 const provider = `SIIGO_TOKEN_SMOKE_${randomUUID()}`;
 let authenticationRequests = 0;
+let authenticationAttempts = 0;
+let failNextAuthentication = false;
 const productTokens: string[] = [];
 const authenticationCount = () => authenticationRequests;
 
@@ -28,8 +30,15 @@ async function handleUpstream(request: IncomingMessage, response: ServerResponse
     ) {
       status = 401;
       payload = { message: 'invalid private credentials' };
+    } else if (failNextAuthentication) {
+      // Siigo responde 500 sin cuerpo de forma intermitente: renovar el token debe reintentarse.
+      failNextAuthentication = false;
+      authenticationAttempts += 1;
+      status = 500;
+      payload = {};
     } else {
       authenticationRequests += 1;
+      authenticationAttempts += 1;
       await new Promise((resolve) => setTimeout(resolve, 60));
       payload = {
         access_token: `renewed-token-${authenticationRequests}`,
@@ -155,8 +164,22 @@ try {
     throw new Error('Las consultas simultáneas generaron más de una renovación de token.');
   }
 
+  await prisma.integrationToken.update({
+    where: { provider },
+    data: { accessToken: 'expired-transient', expiresAt: new Date(Date.now() - 1_000) },
+  });
+  failNextAuthentication = true;
+  const transientAuthProduct = await siigo.searchProductBySku('TRANSIENT-AUTH');
+  if (
+    transientAuthProduct?.sku !== 'TRANSIENT-AUTH' ||
+    authenticationCount() !== 4 ||
+    authenticationAttempts !== 5
+  ) {
+    throw new Error('La renovación del token no reintentó tras un 500 transitorio de Siigo.');
+  }
+
   process.stdout.write(
-    'Siigo token smoke: valid token, expired token, persistence, unauthorized retry and concurrent refresh checks passed.\n',
+    'Siigo token smoke: valid token, expired token, persistence, unauthorized retry, concurrent refresh and transient-500 auth retry checks passed.\n',
   );
 } finally {
   await prisma.integrationToken.deleteMany({ where: { provider } });

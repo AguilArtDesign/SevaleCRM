@@ -17,6 +17,7 @@ const requests: Array<{
   authorization: string | undefined;
   partnerId: string | undefined;
 }> = [];
+let transientAttempts = 0;
 
 function respond(request: IncomingMessage, status: number, payload: unknown) {
   request.resume();
@@ -50,6 +51,30 @@ const upstream = createServer((request, response) => {
         },
       ],
     });
+  } else if (
+    url.pathname === '/siigo/v1/products' &&
+    url.searchParams.get('code') === 'TRANSIENT-500'
+  ) {
+    // Siigo devuelve 500 sin cuerpo de forma intermitente al catálogo. El primer intento falla y
+    // el reintento debe recuperar la consulta sin que el usuario vea el error.
+    transientAttempts += 1;
+    result =
+      transientAttempts === 1
+        ? respond(request, 500, {})
+        : respond(request, 200, {
+            results: [
+              {
+                id: 'siigo-product-transient',
+                code: 'TRANSIENT-500',
+                name: 'Producto tras reintento',
+                available_quantity: 4,
+                prices: [
+                  { currency_code: 'COP', price_list: [{ name: 'PESOS', value: 100 }] },
+                  { currency_code: 'USD', price_list: [{ name: 'DOLAR', value: 10 }] },
+                ],
+              },
+            ],
+          });
   } else if (url.pathname === '/siigo/v1/products') {
     const sku = url.searchParams.get('code');
     result = respond(request, 200, {
@@ -260,6 +285,17 @@ try {
     throw new Error(
       'La ausencia de bodegas no se preservó como null o no usó el stock de respaldo.',
     );
+  }
+
+  const transientResponse = await api('/api/integrations/siigo/products?sku=TRANSIENT-500', cookie);
+  expectStatus(transientResponse, 200, 'Lectura de Siigo tras un 500 transitorio');
+  const transientProduct = (await transientResponse.json()) as { id: string; stock: number };
+  if (
+    transientProduct.id !== 'siigo-product-transient' ||
+    transientProduct.stock !== 4 ||
+    transientAttempts !== 2
+  ) {
+    throw new Error('La lectura de Siigo no reintentó tras el 500 transitorio.');
   }
 
   const seratusResponse = await api(

@@ -134,7 +134,13 @@ export function ProductRefreshBanner() {
       >
         <StatusIcon tone={tone} />
         <strong>
-          {active ? (percent === null ? 'Actualizando' : `${percent} %`) : 'Actualización lista'}
+          {active
+            ? percent === null
+              ? 'Actualizando'
+              : `${percent} %`
+            : job.status === 'FAILED'
+              ? 'Interrumpido'
+              : 'Actualización lista'}
         </strong>
         {active ? (
           <span>
@@ -190,6 +196,12 @@ export function ProductRefreshBanner() {
             </span>
             <span>{active ? (remainingTime(job, now) ?? '—') : jobDuration(job)}</span>
           </div>
+
+          {job.status === 'FAILED' && job.errorMessage ? (
+            <p className="product-refresh-error" role="alert">
+              {job.errorMessage}
+            </p>
+          ) : null}
 
           <Separator className="product-refresh-separator" />
 

@@ -10,6 +10,7 @@ import {
   SyncStatus,
   type ProductRefreshJob,
 } from '../generated/prisma/client.js';
+import { integrationExceptionMessage } from '../integrations/integration-http.js';
 import { SiigoService } from '../integrations/siigo/siigo.service.js';
 import { RealtimeGateway } from '../realtime/realtime.gateway.js';
 import { buildSiigoRefresh } from './product-siigo-refresh.js';
@@ -26,7 +27,12 @@ function delay(ms: number) {
 }
 
 function readableError(error: unknown): string {
-  if (error instanceof Error) return error.message;
+  // En una excepción HTTP de Nest el motivo legible vive en la respuesta (`error.message`); el
+  // `message` de la excepción suele ser solo su nombre. Es el texto que el modal muestra al
+  // interrumpirse, así que debe explicar qué pasó y no un nombre técnico.
+  const integrationMessage = integrationExceptionMessage(error);
+  if (integrationMessage) return integrationMessage;
+  if (error instanceof Error && error.message) return error.message;
   return 'Siigo no pudo completar la actualización.';
 }
 

@@ -66,6 +66,7 @@ function send(request: IncomingMessage, response: ServerResponse, payload: unkno
 }
 
 const requestedPages: Array<{ page: number; pageSize: number }> = [];
+let pageTwoFailures = 0;
 
 const upstream = createServer((request, response) => {
   const url = new URL(request.url ?? '/', 'http://127.0.0.1');
@@ -79,6 +80,16 @@ const upstream = createServer((request, response) => {
   const page = Number(url.searchParams.get('page') ?? '1');
   const pageSize = Number(url.searchParams.get('page_size') ?? '0');
   requestedPages.push({ page, pageSize });
+
+  // Siigo responde 500 sin cuerpo de forma intermitente al catálogo. La primera solicitud de la
+  // página 2 falla y el barrido debe reintentarla en vez de quedar interrumpido.
+  if (page === 2 && pageTwoFailures === 0) {
+    pageTwoFailures = 1;
+    request.resume();
+    response.writeHead(500, { 'content-type': 'application/json' });
+    response.end();
+    return;
+  }
 
   // 102 resultados: la primera página llena las cien posiciones y la segunda trae los dos
   // restantes. Así se comprueba que el trabajo avanza de página y se detiene por `total_results`.
@@ -350,9 +361,10 @@ try {
   }
 
   if (
-    requestedPages.length !== 2 ||
+    requestedPages.length !== 3 ||
     requestedPages[0]?.page !== 1 ||
     requestedPages[1]?.page !== 2 ||
+    requestedPages[2]?.page !== 2 ||
     requestedPages.some((entry) => entry.pageSize !== 100)
   ) {
     throw new Error(

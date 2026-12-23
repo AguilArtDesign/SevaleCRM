@@ -6,11 +6,30 @@ import {
 } from '@nestjs/common';
 
 const REQUEST_TIMEOUT_MS = 10_000;
+/** Espera base entre reintentos de un fallo transitorio; se duplica hasta el tope. */
+const DEFAULT_RETRY_DELAY_MS = 300;
+const MAX_RETRY_DELAY_MS = 2_000;
 const integrationLogger = new Logger('Integrations');
+
+function sleep(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
 
 export type IntegrationRequestOptions = {
   timeoutMs?: number;
   retryCount?: number;
+  /**
+   * Espera antes del primer reintento tras un fallo transitorio (5xx, 429, red o tiempo agotado).
+   * Se duplica en cada intento hasta dos segundos: reintentar de inmediato contra un proveedor que
+   * responde 500 en pocas centésimas gasta los intentos sin darle tiempo a recuperarse.
+   */
+  retryDelayMs?: number;
+  /**
+   * Tiempo máximo, desde el inicio de la llamada, para seguir lanzando intentos. Sin él, un
+   * proveedor que no responde agota `timeoutMs` en cada intento y una operación puede quedar
+   * esperando varios minutos antes de informar el fallo.
+   */
+  retryWindowMs?: number;
   /**
    * El proveedor pide credenciales en la query (Puntos Colombia) y su respuesta trae el token. Con
    * esto el registro guarda solo el origen y la ruta, y omite el cuerpo de la respuesta, para que el
@@ -319,7 +338,7 @@ async function integrationRequest(
       url: logUrl,
       statusCode: trace.statusCode,
       code: integrationErrorCode(error),
-      message: exceptionMessage(error),
+      message: integrationExceptionMessage(error),
       requestBody: confidential ? null : init.body,
       responseBody: confidential ? null : trace.responseBody,
       durationMs: Date.now() - startedAt,
@@ -328,7 +347,11 @@ async function integrationRequest(
   }
 }
 
-function exceptionMessage(error: unknown): string | null {
+/**
+ * Mensaje legible que una excepción HTTP de Nest trae en `error.message` de su respuesta. Es el
+ * texto que ve el usuario; `error.message` del objeto suele ser solo el nombre de la excepción.
+ */
+export function integrationExceptionMessage(error: unknown): string | null {
   if (!isRecord(error) || typeof error.getResponse !== 'function') {
     return error instanceof Error ? error.message : null;
   }
@@ -347,8 +370,23 @@ async function performRequest(
 ): Promise<unknown> {
   const timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
   const retryCount = Math.max(0, options.retryCount ?? 0);
+  const retryDelayMs = Math.max(0, options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS);
+  const retryDeadline =
+    options.retryWindowMs === undefined ? null : Date.now() + options.retryWindowMs;
+
+  const waitBeforeRetry = async (attempt: number): Promise<boolean> => {
+    if (attempt >= retryCount) return false;
+    const delay = Math.min(MAX_RETRY_DELAY_MS, retryDelayMs * 2 ** attempt);
+    if (retryDeadline !== null && Date.now() + delay >= retryDeadline) return false;
+    if (delay > 0) await sleep(delay);
+    return true;
+  };
 
   for (let attempt = 0; attempt <= retryCount; attempt += 1) {
+    // Cada intento deja su propio rastro: si uno respondió 500 y el siguiente agotó el tiempo, el
+    // registro no debe mostrar el estado del intento anterior.
+    trace.statusCode = null;
+    trace.responseBody = null;
     let response: Response;
     try {
       response = await fetch(url, {
@@ -357,7 +395,7 @@ async function performRequest(
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (error) {
-      if (attempt < retryCount) continue;
+      if (await waitBeforeRetry(attempt)) continue;
       if (error instanceof Error && error.name === 'TimeoutError') {
         throw new GatewayTimeoutException({
           success: false,
@@ -405,7 +443,7 @@ async function performRequest(
         throw new IntegrationResourceMissingException(integration);
       }
       const transientFailure = response.status === 429 || response.status >= 500;
-      if (transientFailure && attempt < retryCount) continue;
+      if (transientFailure && (await waitBeforeRetry(attempt))) continue;
       await logIntegrationFailure(url, integration, response);
       const payload = trace.responseBody;
       const detail = integrationErrorMessage(payload);

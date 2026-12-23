@@ -9,6 +9,7 @@ import {
   integrationUrl,
   invalidIntegrationResponse,
   requireIntegrationValue,
+  type IntegrationRequestOptions,
 } from '../../integrations/integration-http.js';
 import { SiigoTokenService } from '../../integrations/siigo/siigo-token.service.js';
 import type { CustomerMappingSource } from '../mapping/customer-mapping.types.js';
@@ -27,6 +28,18 @@ import {
 } from '../mapping/siigo-customer.mapper.js';
 
 type UnknownRecord = Record<string, unknown>;
+
+/**
+ * Reintentos de la búsqueda de clientes en Siigo. El `500` sin cuerpo del proveedor es intermitente
+ * y también golpea estas consultas: un GET idempotente con espera creciente evita mostrar el error
+ * en el formulario cuando el reintento lo resuelve.
+ */
+const SIIGO_CUSTOMER_READ_OPTIONS: IntegrationRequestOptions = {
+  timeoutMs: 15_000,
+  retryCount: 4,
+  retryDelayMs: 300,
+  retryWindowMs: 15_000,
+};
 
 export type SiigoCustomerReference = {
   id: string;
@@ -305,10 +318,12 @@ export class SiigoCustomerService {
     url.searchParams.set('identification', identification);
     url.searchParams.set('page', '1');
     url.searchParams.set('page_size', '25');
-    const response = await integrationGet(url, this.headers(token), 'Siigo', {
-      timeoutMs: 15_000,
-      retryCount: 1,
-    });
+    const response = await integrationGet(
+      url,
+      this.headers(token),
+      'Siigo',
+      SIIGO_CUSTOMER_READ_OPTIONS,
+    );
     if (!isRecord(response) || !Array.isArray(response.results)) {
       throw invalidIntegrationResponse('Siigo');
     }
@@ -323,10 +338,12 @@ export class SiigoCustomerService {
     url.searchParams.set('identification', identification);
     url.searchParams.set('page', '1');
     url.searchParams.set('page_size', '25');
-    const response = await integrationGet(url, this.headers(token), 'Siigo', {
-      timeoutMs: 15_000,
-      retryCount: 1,
-    });
+    const response = await integrationGet(
+      url,
+      this.headers(token),
+      'Siigo',
+      SIIGO_CUSTOMER_READ_OPTIONS,
+    );
     if (!isRecord(response) || !Array.isArray(response.results)) {
       throw invalidIntegrationResponse('Siigo');
     }

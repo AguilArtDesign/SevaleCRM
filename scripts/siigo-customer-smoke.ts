@@ -45,6 +45,9 @@ const responses: Response[] = [
       },
     ],
   }),
+  // Siigo devuelve 500 sin cuerpo de forma intermitente: la búsqueda de cliente falla una vez y el
+  // reintento debe resolverla con la misma consulta.
+  new Response(null, { status: 500 }),
   Response.json({
     pagination: { page: 1, page_size: 25, total_results: 1 },
     results: [
@@ -248,12 +251,13 @@ if (!ambiguousLookupRejected) {
   throw new Error('lookupCustomer seleccionó silenciosamente una respuesta ambigua.');
 }
 
-if (responses.length !== 0 || requests.length !== 8) {
+if (responses.length !== 0 || requests.length !== 9) {
   throw new Error('La cantidad de peticiones Siigo no coincide con el flujo esperado.');
 }
 const [
   firstFind,
   retriedFind,
+  lookupFailure,
   lookupRequest,
   createRequest,
   updateRequest,
@@ -272,11 +276,15 @@ if (
   throw new Error('findCustomer no utilizó endpoint, filtros o headers correctos.');
 }
 if (
+  lookupFailure?.init?.method !== 'GET' ||
+  !lookupFailure.url.includes('/v1/customers?identification=904940') ||
   lookupRequest?.init?.method !== 'GET' ||
   !lookupRequest.url.includes('/v1/customers?identification=904940') ||
   new URL(lookupRequest.url).searchParams.has('type')
 ) {
-  throw new Error('lookupCustomer no utilizó la consulta amplia por identificación esperada.');
+  throw new Error(
+    'lookupCustomer no reintentó la consulta amplia por identificación tras el 500 de Siigo.',
+  );
 }
 const createBody = requestBody(createRequest?.init?.body);
 if (
@@ -312,5 +320,5 @@ if (
 }
 
 process.stdout.write(
-  'Siigo customer smoke: lookup prefill, find, create, update, external UUID, payload, timeout path and token renewal checks passed.\n',
+  'Siigo customer smoke: lookup prefill, find, create, update, external UUID, payload, timeout path, transient-500 retry and token renewal checks passed.\n',
 );

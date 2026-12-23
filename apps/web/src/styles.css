@@ -640,6 +640,13 @@ select {
   font-size: 0.8rem;
 }
 
+.product-refresh-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
 .product-refresh-separator {
   margin: 0;
 }
