@@ -7,6 +7,7 @@ import type {
   ShipmentCarrierTracking,
 } from '../common/carrier-tracking.js';
 import { CoordinadoraService } from '../integrations/coordinadora/coordinadora.service.js';
+import { FedexService } from '../integrations/fedex/fedex.service.js';
 import { ShipmentsRepository } from './shipments.repository.js';
 
 /** Vigencia del snapshot: en tránsito no se consulta la transportadora más de una vez cada 5 min. */
@@ -99,6 +100,7 @@ export class ShipmentsService {
   constructor(
     private readonly shipments: ShipmentsRepository,
     private readonly coordinadora: CoordinadoraService,
+    private readonly fedex: FedexService,
   ) {}
 
   async list(query: ShipmentListQuery) {
@@ -331,10 +333,14 @@ export class ShipmentsService {
     return snapshotResponse(next, now, now, false, null);
   }
 
-  /** Proveedor de rastreo según la transportadora; FedEx y las demás se suman aquí. */
+  /** Proveedor de rastreo según la transportadora; las demás se suman aquí. */
   private trackerFor(carrier: string): ((guide: string) => Promise<CarrierTracking | null>) | null {
-    if (normalizeCarrierName(carrier) === 'coordinadora') {
+    const normalized = normalizeCarrierName(carrier);
+    if (normalized === 'coordinadora') {
       return (guide) => this.coordinadora.trackGuide(guide);
+    }
+    if (normalized === 'fedex') {
+      return (guide) => this.fedex.trackGuide(guide);
     }
     return null;
   }

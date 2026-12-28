@@ -8,7 +8,7 @@ import { ShipmentsService } from './shipments.service.js';
  * Solo lectura: el panel lista lo que ya está listo para despachar. Asignar la guía y la
  * transportadora sigue pasando por el endpoint de Pedidos, que es donde vive la regla de qué
  * operación puede llevar envío. El rastreo de novedades consulta la API de la transportadora
- * (Coordinadora) a través de Integraciones.
+ * (Coordinadora o FedEx) a través de Integraciones.
  */
 @Module({
   imports: [IntegrationsModule],

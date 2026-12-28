@@ -400,13 +400,13 @@ try {
 
   await prisma.shipment.update({
     where: { id: shipment.id },
-    data: { carrier: 'FedEx', trackingNumber: '123456789012' },
+    data: { carrier: 'Interrapidísimo', trackingNumber: '123456789012' },
   });
   const unsupported = await shipments.tracking(operation.id);
   if (
     unsupported.available ||
     unsupported.reason !== 'UNSUPPORTED_CARRIER' ||
-    !unsupported.message.includes('FedEx')
+    !unsupported.message.includes('Interrapidísimo')
   ) {
     throw new Error('Una transportadora sin integración debería informar que no tiene rastreo.');
   }

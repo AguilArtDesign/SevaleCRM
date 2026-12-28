@@ -1,7 +1,7 @@
 /**
  * Rastreo de una guía tal como lo entrega la transportadora, ya normalizado para que el panel de
- * Envíos lo mezcle con la bitácora de logística. Coordinadora es la primera que lo implementa;
- * FedEx se agrega después devolviendo esta misma forma.
+ * Envíos lo mezcle con la bitácora de logística. Coordinadora y FedEx lo implementan devolviendo
+ * esta misma forma.
  */
 export type CarrierTrackingEventKind = 'STATUS' | 'NOVEDAD';
 

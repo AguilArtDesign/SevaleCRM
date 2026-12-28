@@ -10,6 +10,8 @@ import { PuntosColombiaService } from './puntos-colombia/puntos-colombia.service
 import { PuntosColombiaTokenService } from './puntos-colombia/puntos-colombia-token.service.js';
 import { CoordinadoraTokenService } from './coordinadora/coordinadora-token.service.js';
 import { CoordinadoraService } from './coordinadora/coordinadora.service.js';
+import { FedexTokenService } from './fedex/fedex-token.service.js';
+import { FedexService } from './fedex/fedex.service.js';
 import { N8nApiKeyGuard } from './n8n/n8n-api-key.guard.js';
 import { SiigoWebhookController } from './n8n/siigo-webhook.controller.js';
 import { SiigoWebhookRepository } from './n8n/siigo-webhook.repository.js';
@@ -30,6 +32,8 @@ import { RealtimeModule } from '../realtime/realtime.module.js';
     PuntosColombiaService,
     CoordinadoraTokenService,
     CoordinadoraService,
+    FedexTokenService,
+    FedexService,
     N8nApiKeyGuard,
     SiigoWebhookRepository,
     SiigoWebhookService,
@@ -42,6 +46,8 @@ import { RealtimeModule } from '../realtime/realtime.module.js';
     PuntosColombiaService,
     CoordinadoraTokenService,
     CoordinadoraService,
+    FedexTokenService,
+    FedexService,
   ],
 })
 export class IntegrationsModule {}
