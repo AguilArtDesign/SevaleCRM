@@ -89,6 +89,11 @@ export const permissions = [
   // así que es exclusiva de la administración; vaciarla es un acto aparte.
   'logs.read',
   'logs.clear',
+  // Sección Marketing (hoy solo el Panel de SMS). Mientras la funcionalidad está en desarrollo es
+  // exclusiva de la administración: abrirla a otro rol es agregar estas claves a su lista, sin tocar
+  // la pantalla ni el controlador. Enviar consume créditos del servicio, así que va aparte de leer.
+  'marketing.read',
+  'marketing.send',
 ] as const;
 
 export type Role = (typeof roles)[number];

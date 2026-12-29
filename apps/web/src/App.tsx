@@ -16,6 +16,7 @@ import { AgreementDetailPage } from './agreements/AgreementDetailPage';
 import { ProspectsPage } from './prospects/ProspectsPage';
 import { LogsPage } from './integration-logs/LogsPage';
 import { PointsColombiaPage } from './loyalty/PointsColombiaPage';
+import { SmsPanelPage } from './marketing/SmsPanelPage';
 import { PermissionRoute } from './auth/PermissionRoute';
 
 export function App() {
@@ -93,6 +94,14 @@ export function App() {
             // backend.
             <PermissionRoute permission="loyalty.accrue">
               <PointsColombiaPage />
+            </PermissionRoute>
+          }
+        />
+        <Route
+          path="/marketing/sms"
+          element={
+            <PermissionRoute permission="marketing.read">
+              <SmsPanelPage />
             </PermissionRoute>
           }
         />

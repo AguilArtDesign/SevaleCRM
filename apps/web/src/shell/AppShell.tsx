@@ -10,6 +10,7 @@ import {
   PersonsLock,
   PersonMagnifier,
   Receipt,
+  Smartphone,
   Tag,
   Terminal,
   Trolley,
@@ -192,6 +193,19 @@ export function AppShell() {
           // El panel se opera con `loyalty.accrue`: lo tienen ADMIN, SUPERVISOR y COMMERCIAL. La
           // bandera `PCO_ADMIN_ONLY` sigue pudiendo cerrarlo en el backend sin desplegar.
           when: can('loyalty.accrue'),
+        },
+      ],
+    },
+    {
+      label: 'Marketing',
+      items: [
+        {
+          to: '/marketing/sms',
+          label: 'SMS',
+          icon: <Smartphone />,
+          // En desarrollo: por ahora es exclusivo de administración. Abrirlo a otro rol es agregar
+          // `marketing.read` a su lista de permisos, sin tocar la pantalla.
+          when: can('marketing.read'),
         },
       ],
     },

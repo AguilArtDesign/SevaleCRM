@@ -26,6 +26,7 @@
     "react-dom": "19.2.8",
     "react-router-dom": "7.18.7",
     "react-turnstile": "1.1.5",
+    "read-excel-file": "9.3.32",
     "socket.io-client": "4.8.4",
     "zod": "4.6.7"
   },

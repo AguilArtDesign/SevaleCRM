@@ -1858,6 +1858,61 @@ export const pointsInvoiceIdSchema = z.coerce
   .int('El identificador de la factura no es válido.')
   .positive('El identificador de la factura no es válido.');
 
+const smsTextSchema = z
+  .string()
+  .trim()
+  .min(1, 'Escribe el mensaje.')
+  .max(1000, 'El mensaje es demasiado largo: el panel admite hasta 1000 caracteres por envío.');
+
+const SMS_SCHEDULE_MAX_DAYS = 180;
+const SMS_SCHEDULE_MAX_MS = SMS_SCHEDULE_MAX_DAYS * 24 * 60 * 60 * 1000;
+
+/** Fecha y hora ISO de envío programado; el proveedor admite como máximo 180 días de anticipación. */
+const smsSendAtSchema = z
+  .string()
+  .trim()
+  .min(1, 'Selecciona la fecha y hora de envío.')
+  .transform((value) => new Date(value))
+  .refine((date) => !Number.isNaN(date.getTime()), 'La fecha y hora de envío no es válida.')
+  .refine((date) => date.getTime() > Date.now(), 'La fecha y hora de envío debe ser futura.')
+  .refine(
+    (date) => date.getTime() <= Date.now() + SMS_SCHEDULE_MAX_MS,
+    `La fecha de envío no puede superar ${SMS_SCHEDULE_MAX_DAYS} días desde hoy.`,
+  )
+  .optional();
+
+/**
+ * Envío de SMS desde el Panel de Marketing. Los destinos llegan tal cual los escribió el
+ * administrador (uno por línea o separados por coma); el backend normaliza y valida cada número.
+ */
+export const smsSendSchema = z.object({
+  destinations: z
+    .array(z.string().trim().min(1, 'Ingresa al menos un número de teléfono.'))
+    .min(1, 'Ingresa al menos un número de teléfono.')
+    .max(1000, 'Puedes enviar a máximo 1000 destinatarios por vez.'),
+  text: smsTextSchema,
+  sendAt: smsSendAtSchema,
+});
+
+/** Vista previa del texto: cuántos SMS ocupa, los caracteres restantes y el texto sin tildes. */
+export const smsPreviewSchema = z.object({ text: smsTextSchema });
+
+export const smsRecipientAudienceSchema = z.enum(['prospects', 'customers']);
+
+/** Destinatarios con teléfono para el panel de SMS: prospectos o clientes, con país y búsqueda. */
+export const smsRecipientListQuerySchema = z.object({
+  audience: smsRecipientAudienceSchema,
+  search: z.string().trim().max(191, 'La búsqueda es demasiado larga.').default(''),
+  country: z.string().trim().toUpperCase().length(2, 'El país no es válido.').optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(50),
+});
+
+export type SmsSendInput = z.infer<typeof smsSendSchema>;
+export type SmsPreviewInput = z.infer<typeof smsPreviewSchema>;
+export type SmsRecipientAudience = z.infer<typeof smsRecipientAudienceSchema>;
+export type SmsRecipientListQuery = z.infer<typeof smsRecipientListQuerySchema>;
+
 export const pointsInvoiceListQuerySchema = z.object({
   search: z.string().trim().max(191).default(''),
   /**

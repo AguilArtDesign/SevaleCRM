@@ -17,6 +17,7 @@ import { AgreementsModule } from './agreements/agreements.module.js';
 import { ProspectsModule } from './prospects/prospects.module.js';
 import { LogsModule } from './integration-logs/logs.module.js';
 import { LoyaltyModule } from './loyalty/loyalty.module.js';
+import { MarketingModule } from './marketing/marketing.module.js';
 
 @Module({
   imports: [
@@ -35,6 +36,7 @@ import { LoyaltyModule } from './loyalty/loyalty.module.js';
     ProspectsModule,
     LogsModule,
     LoyaltyModule,
+    MarketingModule,
   ],
   controllers: [HealthController, ConfigController],
   providers: [HealthService],

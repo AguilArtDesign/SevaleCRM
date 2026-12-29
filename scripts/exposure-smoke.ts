@@ -39,6 +39,9 @@ const protectedRoutes = [
   { method: 'PATCH', url: '/api/notifications/1/read', payload: {} },
   { method: 'GET', url: '/api/integrations/siigo/products?sku=TEST' },
   { method: 'GET', url: '/api/integrations/woocommerce/seratus/products?sku=TEST' },
+  { method: 'GET', url: '/api/marketing/sms/status' },
+  { method: 'POST', url: '/api/marketing/sms/preview', payload: {} },
+  { method: 'POST', url: '/api/marketing/sms/messages', payload: {} },
 ] as const;
 
 try {

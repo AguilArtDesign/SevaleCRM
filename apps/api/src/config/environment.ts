@@ -52,6 +52,16 @@ const baseEnvironmentSchema = z.object({
     z.coerce.number().int().min(1).max(65535).optional(),
   ),
   SMTP_SECURE: z.enum(['true', 'false']).optional(),
+  // Servicio de SMS (Panel de SMS de Marketing). Opcional mientras la funcionalidad está en
+  // desarrollo: si faltan, el panel lo indica y no se llama al proveedor.
+  SMS_SERVICE_API_URL: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    urlSchema.optional(),
+  ),
+  SMS_SERVICE_API_KEY: z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    z.string().trim().optional(),
+  ),
 });
 
 export type RuntimeEnvironment = z.infer<typeof baseEnvironmentSchema>;

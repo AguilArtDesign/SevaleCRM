@@ -58,6 +58,17 @@
   --warning: oklch(78.19% 0.159 72.33);
   --warning-foreground: oklch(21.03% 0.0059 72.33);
 
+  /* Teléfono simulado del Panel de SMS */
+  --sms-phone-case: oklch(95.5% 0.0015 253.83);
+  --sms-phone-screen: oklch(100% 0.0008 253.83);
+  --sms-phone-border: oklch(89% 0.0015 253.83);
+  --sms-phone-button: oklch(92.5% 0.0015 253.83);
+  --sms-phone-divider: oklch(92% 0.0015 253.83);
+  --sms-phone-icon: oklch(80% 0.0015 253.83);
+  --sms-phone-sender: oklch(68% 0.003 253.83);
+  --sms-phone-bubble: oklch(92% 0.0015 253.83);
+  --sms-phone-bubble-text: oklch(21.03% 0.0015 253.83);
+
   /* Border Radius */
   --radius: 0.5rem;
   --field-radius: 0.75rem;
@@ -113,6 +124,17 @@
   --surface-tertiary-foreground: oklch(99.11% 0.0015 253.83);
   --warning: oklch(82.03% 0.1392 76.34);
   --warning-foreground: oklch(21.03% 0.0059 76.34);
+
+  /* Teléfono simulado del Panel de SMS */
+  --sms-phone-case: oklch(27.5% 0.0023 253.83);
+  --sms-phone-screen: oklch(17% 0.002 253.83);
+  --sms-phone-border: oklch(38% 0.0023 253.83);
+  --sms-phone-button: oklch(32% 0.0023 253.83);
+  --sms-phone-divider: oklch(28% 0.0023 253.83);
+  --sms-phone-icon: oklch(72% 0.003 253.83);
+  --sms-phone-sender: oklch(82% 0.003 253.83);
+  --sms-phone-bubble: oklch(32% 0.0023 253.83);
+  --sms-phone-bubble-text: oklch(95% 0.0015 253.83);
 }
 
 * {
@@ -8279,4 +8301,526 @@ select {
   --chip-bg: transparent;
   --chip-fg: var(--points-mixed-fg);
   background: color-mix(in oklab, var(--puntos-colombia-secondary) 22%, transparent);
+}
+
+/* --- Marketing: Panel de SMS ------------------------------------------------------------- */
+
+/* El panel de SMS ocupa el alto restante real de la ventana: workspace y contenido se vuelven
+   columna flex (solo en esta ruta), y el layout, las pestañas y la sección se reparten el alto. */
+.crm-workspace:has(.sms-panel-layout) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+.crm-content:has(.sms-panel-layout) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.sms-panel-layout {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.sms-panel-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+/* Las pestañas van fuera del card, como navegación del panel (mismo patrón del detalle del
+   convenio). Cada pestaña ocupa solo lo que necesita. */
+.sms-panel-tabs {
+  display: flex;
+  width: 100%;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.sms-panel-tabs .tabs__list-container {
+  width: max-content;
+  max-width: 100%;
+}
+
+.sms-panel-tabs .tabs__list {
+  width: max-content;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.sms-panel-tabs .tabs__tab {
+  flex: 0 0 auto;
+  width: auto;
+  gap: 0.4rem;
+}
+
+.sms-panel-tabs .tabs__panel {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+}
+
+.sms-panel-tab-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.9rem;
+  min-width: 0;
+  min-height: 0;
+}
+
+.sms-panel-section h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.sms-panel-section {
+  display: grid;
+  gap: 0.6rem;
+  padding: 1.1rem 1.2rem;
+  border-radius: 1rem;
+}
+
+/* La sección se lleva el alto libre de la pestaña; el mínimo cubre el teléfono simulado (612 px)
+   con el padding de la sección. */
+.sms-panel-section--fill {
+  flex: 1;
+  min-height: 41rem;
+}
+
+.sms-panel-muted {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+/* La tarjeta de redacción llena el alto de la pestaña: el formulario se estira y el footer de
+   acciones queda anclado al pie, con separador como el footer de un modal. */
+.sms-panel-section.sms-panel-compose-section {
+  display: flex;
+  flex-direction: column;
+}
+
+.sms-panel-compose-form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* Columna izquierda de la redacción: campos y, al pie solo de esta columna, el footer de
+   acciones. El teléfono queda a la derecha con el separador vertical a toda altura. */
+.sms-panel-fields-column {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.sms-panel-fields {
+  display: grid;
+  gap: 0.75rem;
+  align-content: start;
+}
+
+.sms-panel-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.sms-panel-schedule {
+  display: grid;
+  gap: 0.5rem;
+  width: min(100%, 24rem);
+}
+
+/* Fecha y hora son dos campos separados: la fecha ocupa el resto y la hora un ancho fijo. */
+.sms-panel-schedule-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 9rem;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.sms-panel-schedule-fields .time-field {
+  min-width: 0;
+}
+
+.sms-panel-form-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: auto;
+  padding-top: 0.9rem;
+  background: var(--surface);
+  border-top: 1px solid var(--separator);
+}
+
+.sms-panel-compose {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1.25rem;
+  align-items: stretch;
+}
+
+/* El teléfono va centrado verticalmente en su columna; el contenedor tiene 70px de padding a
+   cada lado y un separador vertical que lo aísla del formulario. A la izquierda se suma el
+   padding horizontal de la sección (1.2rem) para que el espacio se vea igual que contra el borde
+   derecho de la tarjeta. */
+.sms-panel-phone {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  padding-left: calc(70px + 1.2rem);
+  padding-right: 70px;
+  border-left: 1px solid var(--separator);
+}
+
+.sms-phone {
+  display: block;
+  width: 320px;
+  max-width: 100%;
+  height: auto;
+  filter: drop-shadow(0 6px 16px rgb(0 0 0 / 10%));
+}
+
+.sms-phone-sender {
+  fill: var(--sms-phone-sender);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sms-phone-glyph svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+.sms-phone-screen {
+  box-sizing: border-box;
+  display: flex;
+  height: 100%;
+  padding: 11px 10px;
+  overflow-y: auto;
+  font-family: inherit;
+  scrollbar-width: thin;
+}
+
+.sms-phone-bubble {
+  align-self: flex-start;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 8px 11px;
+  color: var(--sms-phone-bubble-text);
+  font-size: 14px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--sms-phone-bubble);
+  border-radius: 4px 16px 16px 16px;
+}
+
+/* Resultado de «Validar mensaje»: un resumen debajo de los campos, contiguo al footer. */
+.sms-panel-summary {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.65rem 0.8rem;
+  background: var(--surface-secondary);
+  border-radius: 0.65rem;
+}
+
+.sms-panel-summary-title {
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.sms-panel-summary-items {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+/* El textarea de Mensaje reserva la esquina inferior derecha para el contador de caracteres y
+   mensajes en vivo, que va siempre en gris (no es una alerta). */
+.sms-panel-message-field {
+  position: relative;
+  min-width: 0;
+}
+
+.sms-panel-message-field > .textarea {
+  display: block;
+  width: 100%;
+  /* Tres líneas iniciales: el mínimo gana sobre el alto en línea que calcula el autoajuste. */
+  min-height: 4.875rem;
+  /* Espacio libre para el contador superpuesto («2 SMS · 178/306») en la esquina inferior derecha. */
+  padding-right: 7.5rem;
+}
+
+.sms-panel-message-counter {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.5rem;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  pointer-events: none;
+  user-select: none;
+}
+
+.sms-panel-destinations {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.sms-panel-destinations-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.sms-panel-field-label {
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+}
+
+.sms-panel-required {
+  margin-left: 0.2rem;
+  color: var(--danger);
+}
+
+.sms-panel-source-select {
+  width: 12rem;
+  max-width: 100%;
+}
+
+.sms-panel-destinations > .textarea {
+  width: 100%;
+}
+
+.sms-panel-recipient-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.65rem 0.8rem;
+  background: var(--surface);
+  border-radius: 0.65rem;
+}
+
+.sms-panel-recipient-summary-text {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.sms-panel-recipient-summary-text strong {
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+}
+
+.sms-panel-recipient-summary-text span {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.sms-panel-recipient-summary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.sms-file-dropzone-active {
+  border-color: var(--accent);
+  background: color-mix(in oklch, var(--accent) 10%, var(--surface-secondary));
+}
+
+.product-import-summary.sms-file-summary {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.sms-file-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.sms-recipients-drawer {
+  display: flex;
+  flex-direction: column;
+  width: min(36rem, 100vw);
+  max-width: 100vw;
+  height: 100%;
+  color: var(--foreground);
+  background: var(--surface);
+}
+
+.sms-recipients-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.sms-recipients-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(9rem, 12rem);
+  gap: 0.6rem;
+  align-items: center;
+}
+
+.sms-recipient-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(5rem, 8rem);
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.55rem 0.65rem;
+  border-radius: 0.5rem;
+}
+
+.sms-recipient-head {
+  padding-block: 0.4rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  border-bottom: 1px solid var(--separator);
+  border-radius: 0;
+}
+
+.sms-recipients-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.sms-recipients-list.is-fetching {
+  opacity: 0.65;
+}
+
+.sms-recipient-main {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.sms-recipient-main strong {
+  overflow: hidden;
+  font-size: 0.85rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sms-recipient-main span,
+.sms-recipient-country {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.78rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sms-recipient-main span {
+  font-variant-numeric: tabular-nums;
+}
+
+.sms-recipients-state {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 8rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.sms-recipients-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.sms-recipients-pagination > div {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.sms-recipients-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.sms-recipients-selected-count {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.sms-recipients-footer-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+@media (max-width: 1240px) {
+  .sms-panel-compose {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sms-panel-section--fill {
+    flex: none;
+    min-height: 0;
+  }
+
+  .sms-panel-phone {
+    padding-inline: 0;
+    border-left: 0;
+  }
+
+  .sms-recipients-toolbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .product-import-summary.sms-file-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
