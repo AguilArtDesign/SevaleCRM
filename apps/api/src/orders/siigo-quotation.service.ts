@@ -85,10 +85,12 @@ export class SiigoQuotationService {
       rate,
     });
     const quotation = operation.siigoQuotation;
-    // La cotización quedó con un contenido y el pedido ya tiene otro: los productos, las cantidades
-    // o los precios cambiaron, así que Siigo sigue con la versión anterior hasta que se reenvíe.
+    // La cotización existe en Siigo y no está al día con el pedido: o los productos, las cantidades
+    // o los precios cambiaron, o el último intento de actualización quedó con error. En ambos casos
+    // se reenvía como actualización sobre el mismo documento.
     const outdated =
-      quotation?.status === 'SYNCED' && quotation.quotedFingerprint !== draft.fingerprint;
+      Boolean(quotation?.externalId) &&
+      !(quotation?.status === 'SYNCED' && quotation.quotedFingerprint === draft.fingerprint);
     // Quién sincronizó sale de la traza, no de `quotation.syncedAt`: la fecha sola no dice a quién
     // preguntarle, y en un fallo no hay `synced_at` pero sí el intento con su autor.
     const lastSync = lastQuoted
@@ -149,12 +151,14 @@ export class SiigoQuotationService {
     const outdated = new Set<number>();
     for (const operation of operations) {
       const quotation = operation.siigoQuotation;
-      // Solo una cotización sincronizada tiene contra qué comparar: con error o a medias todavía
-      // queda enviarla, que es otro caso.
-      if (quotation?.status !== 'SYNCED') continue;
+      if (!quotation?.externalId) continue;
+      // Solo está al día una cotización sincronizada cuyo contenido coincide con el pedido.
+      // Cualquier otra con documento en Siigo —incluida la que quedó con error tras un intento—
+      // necesita reenviarse como actualización.
       if (
+        quotation.status === 'SYNCED' &&
         quotation.quotedFingerprint ===
-        this.draft(operation, { seller: unresolvedSeller, rate: null }).fingerprint
+          this.draft(operation, { seller: unresolvedSeller, rate: null }).fingerprint
       )
         continue;
       outdated.add(operation.id);

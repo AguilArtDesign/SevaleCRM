@@ -1117,6 +1117,58 @@ try {
     409,
     'Edición de operación completada',
   );
+
+  // Reabrir para corregir: el comercial no puede, el administrador sí, y la operación vuelve a
+  // pendiente sin tocar la sincronización de los pedidos existentes.
+  expectStatus(
+    await api(`/api/orders/${completed.id}/reopen-completed`, commercialCookie, {
+      method: 'POST',
+    }),
+    403,
+    'Reapertura para corregir por un comercial',
+  );
+  const beforeReopenCompleted = await prisma.order.findMany({
+    where: { operationId: completed.id },
+    orderBy: { id: 'asc' },
+    select: { id: true, syncStatus: true },
+  });
+  const reopenCompletedResponse = await api(
+    `/api/orders/${completed.id}/reopen-completed`,
+    adminCookie,
+    { method: 'POST' },
+  );
+  expectStatus(reopenCompletedResponse, 201, 'Reapertura administrativa');
+  const reopenCompletedBody = (await reopenCompletedResponse.json()) as { status?: string };
+  if (reopenCompletedBody.status !== 'PENDING') {
+    throw new Error(
+      `Reabrir para corregir debía dejar PENDING, quedó ${String(reopenCompletedBody.status)}.`,
+    );
+  }
+  const reopenedAsync = await prisma.orderOperation.findUniqueOrThrow({
+    where: { id: completed.id },
+    select: { status: true, orders: { orderBy: { id: 'asc' }, select: { syncStatus: true } } },
+  });
+  const changedSyncAfterReopen = reopenedAsync.orders
+    .map((order, index) => ({
+      before: beforeReopenCompleted[index]?.syncStatus,
+      after: order.syncStatus,
+    }))
+    .filter(({ before, after }) => before !== after);
+  if (changedSyncAfterReopen.length > 0) {
+    throw new Error(
+      `Reabrir para corregir no debe reiniciar la sincronización: ${JSON.stringify(changedSyncAfterReopen)}.`,
+    );
+  }
+  expectStatus(
+    await api(`/api/orders/${completed.id}/reopen-completed`, adminCookie, { method: 'POST' }),
+    409,
+    'Reapertura para corregir de una operación pendiente',
+  );
+  // Se deja completada otra vez para que el resto del smoke siga probando una operación cerrada.
+  await prisma.orderOperation.update({
+    where: { id: completed.id },
+    data: { status: 'COMPLETED' },
+  });
   expectStatus(
     await api(`/api/orders/${completed.id}/siigo-quotation`, logisticsCookie, {
       method: 'POST',
@@ -1178,6 +1230,29 @@ try {
     'SIIGO_QUOTATION_CREATE_FAILED',
     'Fallo controlado tras la edición del pedido.',
   );
+  // Un intento de actualización fallido deja la cotización existente pendiente de reenviar: el
+  // listado ofrece «Actualizar Cotización» y el reintento con el mismo contenido no se bloquea.
+  const listAfterQuotationError = await api(
+    `/api/orders?search=${encodeURIComponent(completed.operationCode)}&page=1&pageSize=20`,
+    adminCookie,
+  );
+  expectStatus(listAfterQuotationError, 200, 'Listado tras error de cotización');
+  const rowsAfterQuotationError = (await listAfterQuotationError.json()) as {
+    data: Array<{ operationId: number; quotationAction?: string }>;
+  };
+  if (
+    rowsAfterQuotationError.data.find(({ operationId }) => operationId === completed.id)
+      ?.quotationAction !== 'UPDATE'
+  ) {
+    throw new Error('Una cotización con error de actualización debía ofrecer actualizar.');
+  }
+  const retryUpdateClaim = await ordersRepository.claimSiigoQuotation(
+    completed.id,
+    `${quotationFingerprint}-editado`,
+  );
+  if (retryUpdateClaim.outcome !== 'CLAIMED' || !retryUpdateClaim.update) {
+    throw new Error('La cotización con error de actualización no quedó disponible para reintento.');
+  }
   // Despachado exige transportadora y guía para las transportadoras reales.
   expectStatus(
     await api(`/api/orders/${completed.id}/shipment`, logisticsCookie, {

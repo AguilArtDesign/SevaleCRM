@@ -113,7 +113,11 @@ export function CustomerOrders({
                     <StoreChip store={order.store} />
                   </Table.Cell>
                   <Table.Cell>
-                    <OrderStatusChip status={order.status} wooStatus={order.wooStatus} />
+                    <OrderStatusChip
+                      status={order.status}
+                      wooStatus={order.wooStatus}
+                      source={order.source}
+                    />
                   </Table.Cell>
                   <Table.Cell className="customer-orders-total">
                     {formattedMoneyWithCode(order.total, order.currency)}

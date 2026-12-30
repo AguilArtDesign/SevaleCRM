@@ -137,7 +137,7 @@ function OrderDetail({
             </div>
             <img
               className="order-ticket-emoji"
-              src={orderStatusEmoji(order.status, storeOrder.wooStatus)}
+              src={orderStatusEmoji(order.status, storeOrder.wooStatus, order.source)}
               alt=""
             />
             <h3 className="order-ticket-title">Pedido #{storeOrder.wooOrderId ?? storeOrder.id}</h3>
@@ -149,6 +149,7 @@ function OrderDetail({
                 status={order.status}
                 wooStatus={storeOrder.wooStatus}
                 reopenedAt={order.reopenedAt}
+                source={order.source}
               />
             </span>
           </header>
@@ -299,6 +300,7 @@ function OrderDetail({
                     status={order.status}
                     wooStatus={sibling.wooStatus}
                     reopenedAt={order.reopenedAt}
+                    source={order.source}
                   />
                 </span>
                 <strong className="order-detail-sibling-code">
@@ -326,6 +328,7 @@ export function OrdersPage() {
     (hasPermission(user.role, 'orders.create') || hasPermission(user.role, 'orders.update')),
   );
   const canViewActivity = Boolean(user && hasPermission(user.role, 'orders.activity.read'));
+  const canReopenCompleted = Boolean(user && hasPermission(user.role, 'orders.reopen'));
   const isAdmin = user?.role === 'ADMIN';
   const [searchDraft, setSearchDraft] = useState('');
   const [filters, setFilters] = useState<OrderListInput>(initialFilters);
@@ -339,6 +342,7 @@ export function OrdersPage() {
   const [selectedKeys, setSelectedKeys] = useState<Selection>(new Set());
   const [deleteTarget, setDeleteTarget] = useState<OrderListRecord | null>(null);
   const [completeTarget, setCompleteTarget] = useState<OrderListRecord | null>(null);
+  const [reopenCompletedTarget, setReopenCompletedTarget] = useState<OrderListRecord | null>(null);
   const [activityTarget, setActivityTarget] = useState<{
     id: number;
     operationCode: string;
@@ -398,6 +402,14 @@ export function OrdersPage() {
     mutationFn: (order: OrderListRecord) => ordersApi.reopen(order.operationId),
     onSuccess: async (order) => {
       queryClient.setQueryData(['orders', 'detail', order.id], order);
+      await queryClient.invalidateQueries({ queryKey: ['orders'] });
+    },
+  });
+  const reopenCompletedOrder = useMutation({
+    mutationFn: (order: OrderListRecord) => ordersApi.reopenCompleted(order.operationId),
+    onSuccess: async (order) => {
+      queryClient.setQueryData(['orders', 'detail', order.id], order);
+      setReopenCompletedTarget(null);
       await queryClient.invalidateQueries({ queryKey: ['orders'] });
     },
   });
@@ -496,6 +508,15 @@ export function OrdersPage() {
       }
     } catch (error) {
       toast.close(loadingId);
+      toast.danger(messageFrom(error));
+    }
+  };
+  const confirmReopenCompleted = async () => {
+    if (!reopenCompletedTarget || reopenCompletedOrder.isPending) return;
+    try {
+      await reopenCompletedOrder.mutateAsync(reopenCompletedTarget);
+      toast.success('Operación reabierta. Ya puedes editarla.');
+    } catch (error) {
       toast.danger(messageFrom(error));
     }
   };
@@ -731,6 +752,7 @@ export function OrdersPage() {
                         status={order.status}
                         wooStatus={order.wooStatus}
                         reopenedAt={order.reopenedAt}
+                        source={order.source}
                       />
                     </Table.Cell>
                     <Table.Cell onClick={stopRowSelection} onPointerDown={stopRowSelection}>
@@ -787,6 +809,7 @@ export function OrdersPage() {
                                   });
                                 if (key === 'edit') openEdit(order.operationId);
                                 if (key === 'reopen') reopenOrder.mutate(order);
+                                if (key === 'reopen-completed') setReopenCompletedTarget(order);
                                 if (key === 'complete') setCompleteTarget(order);
                                 if (key === 'retry') void retryOrderSync(order);
                                 if (key === 'delete') setDeleteTarget(order);
@@ -857,6 +880,22 @@ export function OrdersPage() {
                                     <Dropdown.Item id="reopen" textValue="Reabrir pedido">
                                       <ArrowRotateLeft className="size-4 shrink-0 text-warning" />
                                       <Label>Reabrir</Label>
+                                    </Dropdown.Item>
+                                  )}
+                                {/*
+                                  Reabrir una operación completada para corregirla es un ajuste
+                                  administrativo: la tienda no se entera hasta volver a completar.
+                                */}
+                                {canReopenCompleted &&
+                                  order.source === 'CRM' &&
+                                  order.status === 'COMPLETED' && (
+                                    <Dropdown.Item
+                                      id="reopen-completed"
+                                      textValue="Reabrir para corregir"
+                                      variant="danger"
+                                    >
+                                      <ArrowRotateLeft className="size-4 shrink-0 text-danger" />
+                                      <Label>Reabrir para corregir</Label>
                                     </Dropdown.Item>
                                   )}
                                 {canManage && order.completionAllowed && (
@@ -1154,6 +1193,49 @@ export function OrdersPage() {
                     isPending={completeOrder.isPending}
                   >
                     Completar
+                  </Button>
+                </AlertDialog.Footer>
+              </AlertDialog.Dialog>
+            </AlertDialog.Container>
+          </AlertDialog.Backdrop>
+        </AlertDialog>
+      )}
+
+      {reopenCompletedTarget !== null && (
+        <AlertDialog isOpen onOpenChange={(open) => !open && setReopenCompletedTarget(null)}>
+          <AlertDialog.Backdrop>
+            <AlertDialog.Container size="sm">
+              <AlertDialog.Dialog>
+                <AlertDialog.Header>
+                  <AlertDialog.Icon status="warning">
+                    <ArrowRotateLeft />
+                  </AlertDialog.Icon>
+                  <AlertDialog.Heading>Reabrir operación completada</AlertDialog.Heading>
+                </AlertDialog.Header>
+                <AlertDialog.Body>
+                  <strong>{reopenCompletedTarget.operationCode}</strong> volverá a estar pendiente y
+                  podrás editarla. Al completarla de nuevo, los pedidos que ya existen en las
+                  tiendas se actualizarán con los cambios; la cotización en Siigo se podrá
+                  actualizar después de editar.
+                  <br />
+                  <br />
+                  Si la edición deja una tienda sin productos, su pedido en la tienda no se
+                  modifica.
+                </AlertDialog.Body>
+                <AlertDialog.Footer>
+                  <Button
+                    variant="tertiary"
+                    onPress={() => setReopenCompletedTarget(null)}
+                    isDisabled={reopenCompletedOrder.isPending}
+                  >
+                    Cancelar
+                  </Button>
+                  <Button
+                    variant="danger"
+                    onPress={() => void confirmReopenCompleted()}
+                    isPending={reopenCompletedOrder.isPending}
+                  >
+                    Reabrir
                   </Button>
                 </AlertDialog.Footer>
               </AlertDialog.Dialog>

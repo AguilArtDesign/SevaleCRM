@@ -197,7 +197,14 @@ const crmStatusEmoji: Record<OrderStatus, string> = {
 /** Imagen que sustituye al producto cuando no está en el inventario o no tiene foto cargada. */
 export const productImageFallback = '/status/fallback.webp';
 
-export function orderStatusEmoji(status: OrderStatus, wooStatus?: string | null): string {
+export function orderStatusEmoji(
+  status: OrderStatus,
+  wooStatus?: string | null,
+  source?: OrderSource,
+): string {
+  // Una operación del CRM reabierta para corregir vuelve a `PENDING` aunque su pedido siga
+  // completado en la tienda: el emoji sigue el estado que ve el usuario en el chip.
+  if (source === 'CRM' && status === 'PENDING') return `/status/${crmStatusEmoji[status]}.webp`;
   const clave = wooStatus?.trim().toLocaleLowerCase('en') ?? '';
   const archivo = wooStatusEmoji[clave] ?? crmStatusEmoji[status];
   return `/status/${archivo}.webp`;
@@ -234,7 +241,16 @@ export function ProductThumb({ src }: { src?: string | null }) {
 
 // El chip refleja el estado real de la tienda cuando el pedido ya existe en WooCommerce; mientras no
 // se haya creado, solo hay estado local del CRM.
-export function resolveOrderStatus(status: OrderStatus, wooStatus?: string | null) {
+//
+// La excepción es una operación del CRM reabierta: vuelve a `PENDING` pero el pedido sigue existiendo
+// en la tienda con su estado anterior. Mostrar «Completado» ahí contradiría el menú, que ya ofrece
+// editarla, así que manda el estado de la operación.
+export function resolveOrderStatus(
+  status: OrderStatus,
+  wooStatus?: string | null,
+  source?: OrderSource,
+) {
+  if (source === 'CRM' && status === 'PENDING') return statusMeta[status];
   return wooStatus ? resolveWooStatus(wooStatus) : statusMeta[status];
 }
 
@@ -247,13 +263,15 @@ export function OrderStatusChip({
   status,
   wooStatus,
   reopenedAt,
+  source,
 }: {
   status: OrderStatus;
   wooStatus?: string | null;
   reopenedAt?: string | null;
+  source?: OrderSource;
 }) {
   if (reopenedAt && status === 'PENDING') return <Chip color="warning">Reabierto</Chip>;
-  const meta = resolveOrderStatus(status, wooStatus);
+  const meta = resolveOrderStatus(status, wooStatus, source);
   return <Chip color={meta.color}>{meta.label}</Chip>;
 }
 

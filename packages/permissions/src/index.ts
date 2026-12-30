@@ -67,6 +67,11 @@ export const permissions = [
   // Anular puntos ya acreditados es destructivo y no reversible desde el CRM: se separa de acumular
   // para poder cerrarlo sin cerrar el resto del panel cuando se habiliten los comerciales.
   'loyalty.revoke',
+  // Reabrir una operación completada creada en el CRM para corregirla. Es una decisión
+  // administrativa y no una edición normal: devuelve a pendiente una operación ya cerrada, y al
+  // volver a completarla se actualizan en las tiendas los pedidos que ya existen. Por eso no lo
+  // tiene el comercial, que sí puede editar una pendiente.
+  'orders.reopen',
   // Conciliar a mano una redención que quedó «Por verificar». Solo lo hace la administración y
   // después de validar con Puntos Colombia: cambia el estado de una operación financiera sin llamar
   // al proveedor, así que no puede compartir permiso con redimir.

@@ -483,6 +483,8 @@ Los pedidos cancelados, reembolsados y fallidos no se cotizan nunca. Un pedido d
 
 La regla vive en un solo sitio, `quotableOrder`, que usan la vista previa, la sincronización y el listado del panel: la fila recibe `quotationAllowed` ya resuelto en lugar de repetir el cálculo en React. `npm run test:orders:siigo-quotation` cubre el corte por fecha, los estados que nunca se cotizan y que el corte se pueda mover desde el entorno.
 
+Una cotización que ya existe en Siigo (con documento externo) nunca se vuelve a crear: se actualiza con un `PUT` sobre el mismo identificador. Mientras no esté sincronizada con el contenido actual del pedido —porque el pedido cambió o porque el último intento de actualización quedó con error— la fila ofrece «Actualizar Cotización» y el reintento no se bloquea aunque el contenido no haya cambiado desde el fallo.
+
 ### Cuándo se cierra una operación desde el CRM
 
 Una operación creada en el CRM se completa desde el panel y eso es lo que la crea en WooCommerce. Una que vino de la tienda la cierra normalmente la tienda, así que el CRM solo la cierra en dos casos:
@@ -493,6 +495,10 @@ Una operación creada en el CRM se completa desde el panel y eso es lo que la cr
 Al completar, el pedido que ya existe en la tienda se actualiza con un `PUT`: queda `completado` y pagado, y sus líneas se ajustan a lo que tiene el CRM —el producto que se reemplazó se agrega y el que salió se borra con `quantity: 0`—. La fecha de corte es la misma de la reapertura (`ORDERS_REOPEN_FROM`): los pedidos anteriores ya son historial y nadie los va a retomar.
 
 La decisión vive en `completionAllowed`, que el backend resuelve por fila con `completableStoreOperation`, igual que `reopenAllowed` y `quotationAllowed`. `npm run test:orders:reopen` cubre los dos caminos y el corte.
+
+### Reabrir una operación completada para corregir
+
+Un administrador puede devolver a `PENDING` una operación completada creada en el CRM (`POST /api/orders/:id/reopen-completed`, permiso `orders.reopen`, exclusivo de `ADMIN`) para corregir productos, importes o la cotización de Siigo. La operación vuelve a ser editable y, al completarla otra vez, los pedidos que ya existen en Seratus y Pali se actualizan con `PUT` en lugar de crearse de nuevo; los pedidos de tienda cuyas operaciones vienen de WooCommerce no se reabren por esta vía. La cotización existente en Siigo se conserva y, si quedó desactualizada o con error, puede actualizarse después de editar. Si la edición deja una tienda sin productos, su pedido en la tienda no se modifica.
 
 ### Comentarios de la operación
 

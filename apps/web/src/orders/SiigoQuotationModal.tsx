@@ -17,11 +17,14 @@ const quotationStatusMeta = {
 };
 
 function quotationStatus(preview: SiigoQuotationPreviewRecord) {
+  // Un intento fallido se muestra como error aunque haya quedado pendiente de reenviar: el panel ya
+  // ofrece «Actualizar Cotización» para reintentarlo.
+  if (preview.quotation?.status === 'ERROR') return quotationStatusMeta.ERROR;
   // Si el pedido cambió después de cotizar, Siigo se quedó con la versión anterior: para el panel
   // vuelve a estar pendiente, porque hay algo que reenviar.
   if (preview.quotationOutdated) return quotationStatusMeta.PENDING;
   const status = preview.quotation?.status;
-  if (status === 'SYNCED' || status === 'ERROR') return quotationStatusMeta[status];
+  if (status === 'SYNCED') return quotationStatusMeta[status];
   return quotationStatusMeta.PENDING;
 }
 

@@ -214,12 +214,12 @@ export class OrdersService {
 
   async list(query: OrderListQuery) {
     const [orders, total] = await this.orders.list(query);
-    // Solo las operaciones con una cotización ya sincronizada pueden estar desactualizadas: las
-    // demás todavía no se enviaron a Siigo. Se consultan de una vez, no fila por fila.
-    const synced = orders
-      .filter(({ operation }) => operation.siigoQuotation?.status === 'SYNCED')
+    // Una cotización que ya existe en Siigo puede necesitar reenvío aunque su último intento haya
+    // fallado: se consultan de una vez todas las operaciones con documento externo, no fila por fila.
+    const existingQuotations = orders
+      .filter(({ operation }) => operation.siigoQuotation?.externalId)
       .map(({ operation }) => operation.id);
-    const outdated = await this.siigoQuotation.outdatedQuotations(synced);
+    const outdated = await this.siigoQuotation.outdatedQuotations(existingQuotations);
     return {
       data: orders.map(({ operation, ...order }) => ({
         ...order,
@@ -644,6 +644,28 @@ export class OrdersService {
       return serializeDetail(updated);
     }
     return this.detail(id);
+  }
+
+  /**
+   * Reabre una operación completada creada en el CRM para que el administrador corrija lo que haga
+   * falta y vuelva a sincronizarla. Es un ajuste administrativo: la operación vuelve a pendiente y,
+   * al completarla otra vez, los pedidos existentes en las tiendas se actualizan con `PUT`.
+   */
+  async reopenCompleted(id: number, userId: string) {
+    const result = await this.orders.reopenCompleted(id, userId);
+    if (result.outcome === 'NOT_FOUND') {
+      throw businessError(NotFoundException, 'ORDER_NOT_FOUND', 'La operación no existe.');
+    }
+    if (result.outcome === 'NOT_REOPENABLE') {
+      throw businessError(
+        ConflictException,
+        'ORDER_NOT_REOPENABLE',
+        'Solo se puede reabrir para corregir una operación completada creada en el CRM.',
+      );
+    }
+    this.events.operationUpdated(result.operation);
+    await this.trail.recordReopened(result.operation, userId);
+    return serializeDetail(result.operation);
   }
 
   /**

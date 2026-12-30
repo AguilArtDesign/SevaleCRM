@@ -130,6 +130,11 @@ export type ReopenResult =
   | { outcome: 'CLOSED' }
   | { outcome: 'REOPENED'; operation: OrderOperationDetail };
 
+export type ReopenCompletedResult =
+  | { outcome: 'NOT_FOUND' }
+  | { outcome: 'NOT_REOPENABLE' }
+  | { outcome: 'REOPENED'; operation: OrderOperationDetail };
+
 export type CompleteClaim =
   | { outcome: 'NOT_FOUND' }
   | { outcome: 'NOT_COMPLETABLE' }
@@ -865,7 +870,14 @@ export class OrdersRepository {
       if (operation.status === 'CANCELLED') return { outcome: 'NOT_ALLOWED' };
       if (operation.siigoQuotation?.status === 'SYNCING') return { outcome: 'IN_PROGRESS' };
       const update = Boolean(operation.siigoQuotation?.externalId);
-      if (update && operation.siigoQuotation?.quotedFingerprint === fingerprint) {
+      // Solo una cotización sincronizada con este mismo contenido está al día. Si el último intento
+      // quedó con error, se vuelve a reclamar para reintentar la actualización sobre el mismo
+      // documento, aunque el pedido no haya cambiado.
+      if (
+        update &&
+        operation.siigoQuotation?.status === 'SYNCED' &&
+        operation.siigoQuotation?.quotedFingerprint === fingerprint
+      ) {
         return { outcome: 'ALREADY_SYNCED' };
       }
 
@@ -1075,6 +1087,38 @@ export class OrdersRepository {
         include: orderDetailInclude,
       });
       return { outcome: 'REOPENED', operation: reopened };
+    });
+  }
+
+  /**
+   * Devuelve a pendiente una operación completada creada en el CRM para que el administrador la
+   * corrija y vuelva a sincronizarla. No toca los pedidos de tienda: conservan su `wooOrderId` y su
+   * estado, porque al volver a completar se actualizan con `PUT` en vez de crearse de nuevo.
+   */
+  reopenCompleted(id: number, reopenedByUserId: string): Promise<ReopenCompletedResult> {
+    return this.prisma.$transaction(async (transaction) => {
+      const current = await transaction.orderOperation.findFirst({
+        where: { id, deletedAt: null },
+        select: { source: true, status: true },
+      });
+      if (!current) return { outcome: 'NOT_FOUND' };
+      if (current.source !== 'CRM' || current.status !== 'COMPLETED') {
+        return { outcome: 'NOT_REOPENABLE' };
+      }
+      const reopened = await transaction.orderOperation.updateMany({
+        where: { id, source: 'CRM', status: 'COMPLETED', deletedAt: null },
+        data: {
+          status: 'PENDING',
+          updatedByUserId: reopenedByUserId,
+          updatedByAt: new Date(),
+        },
+      });
+      if (reopened.count === 0) return { outcome: 'NOT_REOPENABLE' };
+      const operation = await transaction.orderOperation.findUniqueOrThrow({
+        where: { id },
+        include: orderDetailInclude,
+      });
+      return { outcome: 'REOPENED', operation };
     });
   }
 

@@ -97,6 +97,20 @@ export class OrdersController {
     return this.orders.reopen(parseInput(orderOperationIdSchema, id), request.auth.user.id);
   }
 
+  /**
+   * Reabre una operación completada del CRM para corregirla. Permiso propio y no `orders.update`:
+   * reabrir una operación ya cerrada es una decisión administrativa, y al volver a completarla se
+   * actualizan los pedidos que ya existen en las tiendas.
+   */
+  @Post(':id/reopen-completed')
+  @RequirePermissions('orders.reopen')
+  reopenCompleted(@Param('id') id: string, @Req() request: AuthenticatedRequest) {
+    return this.orders.reopenCompleted(
+      parseInput(orderOperationIdSchema, id),
+      request.auth.user.id,
+    );
+  }
+
   @Post(':id/complete')
   @RequirePermissions('orders.complete')
   complete(@Param('id') id: string, @Req() request: AuthenticatedRequest) {

@@ -224,7 +224,10 @@ export type SiigoQuotationPreviewRecord = {
     store: ProductStore | null;
   }>;
   issues: Array<{ code: string; message: string }>;
-  /** Ya se cotizó, pero el pedido cambió después: Siigo sigue con la versión anterior. */
+  /**
+   * La cotización existe en Siigo y no está al día con el pedido: cambió después de cotizarse o su
+   * último intento de actualización falló. Se reenvía como actualización sobre el mismo documento.
+   */
   quotationOutdated: boolean;
   quotation: {
     status: string | null;
@@ -441,6 +444,9 @@ export const ordersApi = {
   delete: (id: number) => request<OrderDetailRecord>(`/api/orders/${id}`, { method: 'DELETE' }),
   reopen: (id: number) =>
     request<OrderDetailRecord>(`/api/orders/${id}/reopen`, { method: 'POST' }),
+  /** Reabre una operación completada del CRM para corregirla. Solo la administración lo tiene. */
+  reopenCompleted: (id: number) =>
+    request<OrderDetailRecord>(`/api/orders/${id}/reopen-completed`, { method: 'POST' }),
   complete: (id: number) =>
     request<OrderDetailRecord>(`/api/orders/${id}/complete`, { method: 'POST' }),
   retrySync: (id: number) =>

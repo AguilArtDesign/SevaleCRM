@@ -38,7 +38,7 @@ function OrderDetail({ order }: { order: CustomerOrderRecord }) {
           </div>
           <img
             className="order-ticket-emoji"
-            src={orderStatusEmoji(order.status, order.wooStatus)}
+            src={orderStatusEmoji(order.status, order.wooStatus, order.source)}
             alt=""
           />
           <h3 className="order-ticket-title">Pedido #{order.wooOrderId ?? order.id}</h3>
@@ -46,7 +46,11 @@ function OrderDetail({ order }: { order: CustomerOrderRecord }) {
             {order.operationCode} · {order.source === 'CRM' ? 'CRM' : 'WooCommerce'}
           </p>
           <span className="order-ticket-status">
-            <OrderStatusChip status={order.status} wooStatus={order.wooStatus} />
+            <OrderStatusChip
+              status={order.status}
+              wooStatus={order.wooStatus}
+              source={order.source}
+            />
           </span>
         </header>
 
