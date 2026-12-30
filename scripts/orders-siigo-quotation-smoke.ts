@@ -751,15 +751,28 @@ try {
   // Con la cotización ya creada en Siigo, el pedido editado se reenvía sobre ese mismo documento
   // (PUT con su UUID) en lugar de abrir una segunda cotización, y la huella guardada es la del
   // contenido que efectivamente viajó: es contra ella que se detecta el próximo cambio.
+  // El vendedor que ya tiene la cotización en Siigo se conserva aunque quien sincronice sea otro
+  // usuario: Siigo rechaza cambiar el seller de una cotización existente.
   let storedFingerprint: string | null = null;
   const createdBeforeUpdate = createdQuotations;
+  const updatedOperation = operation({
+    siigoQuotation: {
+      externalId: 'quotation-uuid',
+      sellerId: '555',
+      number: '81',
+      name: 'C-1-81',
+      url: null,
+      status: 'SYNCED',
+      syncedAt: null,
+      quotedFingerprint: null,
+      errorCode: null,
+      errorMessage: null,
+    },
+  });
   const updateService = new SiigoQuotationService(
     {
-      siigoQuotationJob: () =>
-        Promise.resolve({
-          id: 9,
-          operation: operation({ siigoQuotation: { externalId: 'quotation-uuid' } }),
-        }),
+      siigoQuotationJob: () => Promise.resolve({ id: 9, operation: updatedOperation }),
+      quotationOperation: () => Promise.resolve(updatedOperation),
       quotationSeller: () => Promise.resolve(seller),
       markSiigoQuotationSynced: (_quotationId: number, _result: unknown, fingerprint: string) => {
         storedFingerprint = fingerprint;
@@ -772,10 +785,21 @@ try {
     { record: () => Promise.resolve() } as unknown as IntegrationLogsService,
     { latestQuoted: () => Promise.resolve(null) } as unknown as OrderEventsRepository,
   );
+  const previewOfExisting = await updateService.preview(9, 'user-id');
+  assert(
+    previewOfExisting.seller.id === 555 &&
+      !previewOfExisting.issues.some(({ code }) => code === 'SIIGO_SELLER_NOT_CONFIGURED'),
+    'La vista previa debía conservar el vendedor que ya tiene la cotización en Siigo.',
+  );
   await updateService.synchronize(9, 'user-id');
   assert(
     updatedQuotationIds.length === 1 && updatedQuotationIds[0] === 'quotation-uuid',
     'La cotización existente no se actualizó en Siigo por su UUID.',
+  );
+  const updatePayload = capturedPayload as unknown as { seller?: number } | null;
+  assert(
+    updatePayload?.seller === 555,
+    `La actualización debía reenviar el vendedor original 555, envió ${String(updatePayload?.seller)}.`,
   );
   assert(
     createdQuotations === createdBeforeUpdate,

@@ -8,6 +8,7 @@ import { OrderEventsRepository } from './order-events.repository.js';
 import {
   OrdersRepository,
   type QuotationOperation,
+  type QuotationSeller,
   type SiigoQuotationClaim,
 } from './orders.repository.js';
 
@@ -61,6 +62,30 @@ function pushLabels(update: boolean) {
 /** Vendedor sin resolver: la huella de la cotización no lo incluye, así que su valor es indiferente. */
 const unresolvedSeller = { id: null, name: '', email: '' };
 
+/**
+ * Vendedor de Siigo que ya tiene la cotización creada. Siigo no permite cambiarlo al actualizar
+ * (`The seller cannot be edited`), así que se reenvía el mismo aunque quien sincronice sea otro
+ * usuario. Sale del documento guardado y no de la cuenta que cotizó: esa cuenta puede estar
+ * eliminada en el CRM y el seller sigue vigente en Siigo.
+ */
+function existingQuotationSellerId(operation: QuotationOperation): number | null {
+  const quotation = operation.siigoQuotation;
+  if (!quotation?.externalId) return null;
+  const value = Number(quotation.sellerId);
+  return Number.isSafeInteger(value) && value > 0 ? value : null;
+}
+
+/** El vendedor que viaja a Siigo: el del documento existente o, si es nueva, el de quien sincroniza. */
+function sellerForDraft(current: QuotationSeller, existingId: number | null): QuotationSeller {
+  if (existingId === null) return current;
+  return {
+    id: existingId,
+    // El nombre solo se conoce si el usuario actual comparte el seller de la cotización.
+    name: current.id === existingId ? current.name : '',
+    email: current.id === existingId ? current.email : '',
+  };
+}
+
 @Injectable()
 export class SiigoQuotationService {
   constructor(
@@ -81,7 +106,7 @@ export class SiigoQuotationService {
     if (!operation) throw new NotFoundException('La operación no existe.');
     const rate = await this.exchangeRateFor(operation);
     const draft = this.draft(operation, {
-      seller: seller ?? unresolvedSeller,
+      seller: sellerForDraft(seller ?? unresolvedSeller, existingQuotationSellerId(operation)),
       rate,
     });
     const quotation = operation.siigoQuotation;
@@ -197,7 +222,10 @@ export class SiigoQuotationService {
       const seller = await this.orders.quotationSeller(userId);
       if (!seller) throw new SiigoQuotationError('SIIGO_USER_NOT_FOUND', 'El usuario no existe.');
       const rate = await this.exchangeRateFor(job.operation);
-      const draft = this.draft(job.operation, { seller, rate });
+      const draft = this.draft(job.operation, {
+        seller: sellerForDraft(seller, existingQuotationSellerId(job.operation)),
+        rate,
+      });
       const issue = draft.preview.issues[0];
       if (issue || !draft.input) {
         throw new SiigoQuotationError(

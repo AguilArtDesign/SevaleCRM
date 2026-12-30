@@ -485,6 +485,8 @@ La regla vive en un solo sitio, `quotableOrder`, que usan la vista previa, la si
 
 Una cotización que ya existe en Siigo (con documento externo) nunca se vuelve a crear: se actualiza con un `PUT` sobre el mismo identificador. Mientras no esté sincronizada con el contenido actual del pedido —porque el pedido cambió o porque el último intento de actualización quedó con error— la fila ofrece «Actualizar Cotización» y el reintento no se bloquea aunque el contenido no haya cambiado desde el fallo.
 
+Al actualizar se conserva el vendedor que ya tiene la cotización en Siigo (guardado en `siigo_quotations.seller_id`), aunque quien sincronice sea otro usuario o la cuenta que la creó ya no exista en el CRM: Siigo rechaza cambiar el `seller` de una cotización existente con «The seller cannot be edited.». El vendedor de Siigo del usuario que dispara la sincronización solo se usa al crear la cotización.
+
 ### Cuándo se cierra una operación desde el CRM
 
 Una operación creada en el CRM se completa desde el panel y eso es lo que la crea en WooCommerce. Una que vino de la tienda la cierra normalmente la tienda, así que el CRM solo la cierra en dos casos:

@@ -203,7 +203,10 @@ export function SiigoQuotationModal({
                               mostrarlo como Sistema evita atribuírselo a quien abrió la vista. */}
                           {preview.source === 'WOOCOMMERCE'
                             ? 'Sistema'
-                            : preview.seller.name || '—'}
+                            : preview.seller.name ||
+                              (preview.seller.id !== null
+                                ? `Vendedor Siigo #${preview.seller.id}`
+                                : '—')}
                         </dd>
                       </div>
                       {/* Solo en moneda extranjera: Siigo exige la tasa de cambio en el
